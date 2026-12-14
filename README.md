@@ -6,6 +6,8 @@ It ships with four teaching models (plant cell, animal cell, human heart, human 
 
 Everything runs on your own computer. Hand tracking happens locally and no video is uploaded. The output can go to a virtual camera, so you can teach with it live in Discord or Zoom.
 
+**Teaching this?** The `learn/` folder has a 12-step course map in which students rebuild AirLab from scratch with a coding agent, learning each idea first. Start with [learn/README.md](learn/README.md).
+
 ## Run it
 
 You need **Python 3.12**, a webcam (optional), and a graphics driver with **OpenGL 3.3**.
@@ -129,6 +131,7 @@ AIRLAB/
 ├── airlab_offline.py      "Download all": one model at a time, checked before marked ready
 ├── airlab_tutor.py        local Ollama tutor
 ├── tests/                 automated tests
+├── learn/                 teacher guide and 12-step course map
 ├── THIRD_PARTY_MODELS.md  credits and licences for third-party models
 └── TEST_REPORT.md         what the tests cover
 ```
