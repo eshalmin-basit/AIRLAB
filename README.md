@@ -1,98 +1,18 @@
-# AirLab 0.3 · Offline model library and rotation
+# AirLab
 
-A Python science explorer with a scrollable online model catalogue, gesture controls and model-attached notes. Starts in the library; the model workspace stays inside the same Discord video feed.
+A 3D science lab you control with your hands through the webcam: point at a part to inspect it, pinch to rotate, spread two pinches to zoom, open both hands to pull a model apart, and write notes in the air that stick to the part you wrote on.
 
-## Download everything before a lesson
+It ships with four teaching models (plant cell, animal cell, human heart, human lungs) with every part labelled, plus a library of 119 catalogue entries from Sketchfab, Smithsonian and NIH that you can download and explore.
 
-1. Install the requirements as below. Put your personal Sketchfab token in a file named `sketchfab_token.txt` in the AirLab folder (git ignores it), or set the `SKETCHFAB_API_TOKEN` environment variable. Never paste the token into `airlab.py`.
-2. From the AirLab folder, prepare all known models once:
+Everything runs on your own computer. Hand tracking happens locally and no video is uploaded. The output can go to a virtual camera, so you can teach with it live in Discord or Zoom.
 
-   ```powershell
-   .\.venv\Scripts\python airlab.py --download-all
-   ```
+## Run it
 
-   On macOS/Linux, use `.venv/bin/python airlab.py --download-all`.
-3. Wait for **All models ready**. If some fail, `model_cache/download_report.json` lists each model and reason. Correct access/connection issues and rerun the same command; intact files are reused. Unsupported or unavailable models remain failed, not falsely ready.
-4. Start normally with `.\.venv\Scripts\python airlab.py`, then choose **Show ready offline** in the library. Use the same `--cache` folder for preparation and normal launch if you customize it.
-
-You can also choose **Download all** in the library. Progress stays in the same video feed; **Stop downloads** stops after the current model. Browse while preparation runs. Loading another external model waits for the download job; built-in models remain usable.
-
-**Scope:** all 119 starter catalogue entries plus models from online searches you have opened in this version. This does not crawl the entire provider library. New search results are remembered under their selected subject/topic and join the next download run. This ZIP already includes five verified public-download models (one NIH cell and four Smithsonian fossils), alongside the four built-in teaching models: **9 models ready offline**. The remaining 110 Sketchfab entries must download on your computer with your own account. See `THIRD_PARTY_MODELS.md` for included asset credits and licenses.
-
-Each external model is actually imported and checked for usable triangle geometry before **READY OFFLINE / 3D** appears. Receipts verify the scene and its local glTF buffers/textures. Prepared models are retained permanently, outside the disposable 512 MB cache limit. They can consume substantial disk space; remove their folders manually only when you no longer need them. A download report is written after each model, and the command exits with code 2 if preparation is incomplete (0 only when all succeeded).
-
-Downloads and validation run one model at a time. Only the active external model is kept in the 3D workspace. This avoids loading the whole library into memory. Optional thumbnails are attempted, but a missing thumbnail does not invalidate a usable model. Missing credentials and provider access/rate limits are reported without repeated requests to the blocked provider during that run.
-
-**Rotation:** in Explore mode, 🤏 pinch and move horizontally for full 360° turning, vertically to tilt; mouse dragging works in mouse mode. Choose **Auto rotate** (or **A** in a local window) for a slow continuous turn. It pauses while hands are visible or while writing, and stops on a new model or mouse interaction. Rotation works on imported geometry even when it has just one mesh. It does not require an animation embedded by the creator.
-
-The offline preparation command needs neither a webcam nor a virtual-camera driver. Normal gesture mode still requires its hand-recognition file; the first camera launch downloads that file if absent, so run AirLab once with internet before an offline lesson. A physical webcam and Discord driver still need setup on your computer.
-
-## Subject → topic → model
-
-Choose a subject on the left, a topic across the top, then scroll the model list. Select a card to inspect its author/license and choose **Load selected model**.
-
-| Main label | Topics |
-|---|---|
-| Plants | Plant cells, leaves, flowers, roots |
-| Human Body | Cells, organs, heart, lungs, brain, bones and skeleton |
-| Animals | Animal cells, animal anatomy, insects, marine life |
-| Environment | Water cycle, volcanoes, ecosystems, rocks and fossils |
-| Chemistry | Atoms, protons/electrons, molecules, crystals |
-| Physics & Space | Solar system, spacecraft, electricity, mechanics |
-
-The starter index contains **119 catalogue entries**: four bundled AirLab models, 110 Sketchfab listings, one direct NIH entry and four Smithsonian listings. This is an index of real source records, not 119 bundled or individually science-reviewed models. Topics without starter entries show an honest empty state with Search online. Search fetches additional results in pages. Search results can be imperfect even after basic relevance filtering.
-
-Use the mouse wheel, **Scroll up/down** controls, or **pinch and drag vertically in the list**. Point-and-hold selects a card/control. The same pinch rotates only after you enter the model workspace. Press **B** or choose Browse models to return. In a local preview, press **/**, type a query and Enter to search; in Discord-only mode, the topic buttons provide ready-made queries without typing.
-
-### Model sources and loading
-
-- **Sketchfab:** public catalogue search and pagination. Downloads need your own authenticated Sketchfab account token. The browser labels these entries **ACCOUNT FOR DOWNLOAD**, rather than pretending they load anonymously.
-- **Smithsonian:** live searches of its public Open Access 3D API, with direct downloads. The provider button switches between Sketchfab and Smithsonian. Fossil/museum models are often surface scans.
-- **NIH 3D:** this release includes a verified direct-download entry for Animal Cell, 3DPX-015797. It does **not** implement a general live NIH search adapter. Additional reviewed NIH records can be added to `catalogue.json`.
-- **Local files:** GLB or glTF files may be opened with `--import-model`. This provides a route for a model you downloaded through a provider's website.
-
-Downloaded assets are cached and can be reopened offline without a fresh token. Cached search results are explicitly labelled when the provider cannot be reached. Model downloads/imports run in one background worker; switching topics prevents an older request from replacing your current selection. Thumbnails use a small, separate worker pool.
-
-### Sketchfab account setup
-
-For this personal prototype, set your own account token in the terminal that launches AirLab. Do not place it in `catalogue.json` or send it in chat. The code also accepts `SKETCHFAB_OAUTH_TOKEN` for an OAuth access token.
-
-PowerShell:
-
-```powershell
-$env:SKETCHFAB_API_TOKEN="YOUR_OWN_TOKEN"
-.venv\Scripts\python airlab.py
-```
-
-macOS / Linux:
+You need **Python 3.12**, a webcam (optional), and a graphics driver with **OpenGL 3.3**.
 
 ```bash
-export SKETCHFAB_API_TOKEN="YOUR_OWN_TOKEN"
-.venv/bin/python airlab.py
-```
-
-A packaged multi-user service would need a proper per-user OAuth login flow; this release does not include one. Credentials are not saved in the catalogue, model receipts or notes, and are sent only to Sketchfab's API. The authenticated Sketchfab download route is implemented from its API contract but has not been tested with a live user account here.
-
-### What an imported asset can do
-
-Rotation, zoom, source-mesh selection and attached notes work with supported static GLB/glTF scenes. Node transforms and names are retained. Material/vertex colors are retained, and texture colors are sampled onto vertices. Full PBR shading, texture-detail fidelity, animation playback, skinned characters and arbitrary volumetric slicing are not implemented.
-
-**A surface model cannot supply internal structures it does not contain.** Separation works only when the source supplies multiple meshes. Names such as `mesh_001` are shown as source mesh names, not invented scientific labels. Imported cutaway is disabled; the four authored AirLab teaching models retain prepared cutaways and semantic part names. The NIH animal cell tested here is one combined mesh with 84,862 triangles, so its organelles cannot be selected separately. A real Smithsonian fossil scan with 149,999 triangles also loaded successfully.
-
-Water-cycle animations currently load in a static pose when supported; a moving simulation is a separate capability. Atom/particle models should be treated as diagrams, not literal photographs or scale reconstructions. Educators should choose models appropriate to the lesson and verify the explanations.
-
-Author, source and license remain in catalogue cards and downloaded receipts; author/license also appear in the model inspector. Noncommercial and ShareAlike conditions still apply to assets carrying those licenses. Five original public-download model files are included with their credits and source licenses in `THIRD_PARTY_MODELS.md`; Sketchfab model files are not included.
-
-### Resource limits
-
-This build accepts up to 60 MB per download, 180 MB per expanded archive, 300,000 triangles and 180 source mesh nodes per model. It keeps one imported model resident at a time, releasing old GPU buffers while retaining notes for other models. Unpinned model folders are pruned to a 512 MB budget; explicitly prepared offline models are exempt. Thumbnail/search caches are separate. Oversized or unsupported files fail with a clear message instead of freezing the video with a large import. Cached assets and source formats may still change or become unavailable upstream.
-
-
-## Start
-
-Extract the ZIP and open a terminal **inside the AirLab folder**. Use Python 3.12 and a graphics driver supporting OpenGL 3.3. Create a separate environment so AirLab's dependency versions do not affect Gesture Studio.
-
-```bash
+git clone https://github.com/eshalmin-basit/AIRLAB.git
+cd AIRLAB
 python -m venv .venv
 ```
 
@@ -100,144 +20,179 @@ Windows:
 
 ```powershell
 .venv\Scripts\python -m pip install -r requirements.txt
-.venv\Scripts\python airlab.py
+.venv\Scripts\python airlab.py --preview-only
 ```
 
 macOS / Linux:
 
 ```bash
 .venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python airlab.py
+.venv/bin/python airlab.py --preview-only
 ```
 
-The default sends AirLab to a virtual camera **without opening a separate video window**, matching Gesture Studio's Discord workflow. Use the same working virtual-camera setup, then select that camera in Discord. Keep the terminal running; Ctrl+C stops AirLab and saves completed notes. Stop Gesture Studio before starting AirLab so they do not compete for the webcam or virtual camera.
+The first camera launch downloads Google's hand-tracking model (about 8 MB) once. No webcam? Use `--mouse` instead of `--preview-only`.
 
-The output is the science workspace, with the gesture cursor and controls. It does not include the student's webcam picture. Hand tracking processes the webcam locally. First camera use downloads Google's approximately 8.4 MB gesture model; later runs reuse a validated copy. No microphone, video recording, or cloud recognition is used.
+### Ways to launch
 
-In the commands below, use your environment's Python executable as above.
+In the commands below, `python` means your environment's Python (`.venv\Scripts\python` or `.venv/bin/python`).
 
 | Use | Command |
 |---|---|
-| Discord, no separate window | `python airlab.py` |
-| Classroom webcam window, no virtual camera | `python airlab.py --preview-only` |
-| Explore without a webcam | `python airlab.py --mouse` |
-| Discord plus a local control window | `python airlab.py --preview` |
-| Choose another webcam | `python airlab.py --camera 1` |
-| Start on the heart | `python airlab.py --model heart` |
-| More rendering detail | `python airlab.py --performance balanced` |
-| Separate notes for one student | `python airlab.py --notes student_01.json` |
+| A window on your screen, webcam gestures | `python airlab.py --preview-only` |
+| No webcam, mouse only | `python airlab.py --mouse` |
+| Send to a virtual camera for Discord / Zoom (no window) | `python airlab.py` |
+| Virtual camera plus a local control window | `python airlab.py --preview` |
+| Presenter view: your live face + workspace in one feed | `python airlab_presenter.py` |
+| Start straight in a model | `python airlab.py --start-in-model --model heart` |
+| Open your own GLB / glTF file | `python airlab.py --import-model "path/to/model.glb" --preview-only` |
+| Use a different webcam | `python airlab.py --camera 1` |
+| Sharper rendering on a faster computer | `python airlab.py --performance balanced` |
+| Separate notes per student | `python airlab.py --notes student_01.json` |
+| Download all library models for offline use, then exit | `python airlab.py --download-all` |
 
-Mouse mode needs no hand-model download. Drag to rotate, scroll to zoom, click parts or controls, and drag to write after choosing Write. Camera-based tracking and mouse controls are alternatives; use `--mouse` for reliable mouse-only input.
+For the virtual-camera modes, install a virtual camera driver first (for example OBS Virtual Camera), then pick that camera in Discord or Zoom.
 
-## Gesture guide
+## Controls
 
-| Gesture / action | Result |
+| Gesture | What it does |
 |---|---|
-| ☝️ Point at a button and hold briefly | Choose a model or tool; progress appears around the cursor |
-| 🤏 Pinch while over a button | Select it immediately |
-| ☝️ Point at a visible structure and hold | Select the nearest visible 3D part |
-| 🤏 Pinch, then move your hand in the central workspace | Rotate the model in Explore mode |
-| 🤏 ↔️ 🤏 Two pinches, spread / bring together | Enlarge / shrink in Explore mode |
-| 🖐️ ↔️ 🖐️ Two open hands, spread / bring together | Separate / reassemble parts in Explore mode |
-| Select **Cutaway** | Remove the front half of the outer layers to reveal the inside |
-| Select a part, then **Write**, then ☝️ index finger only | Draw an attached label or handwritten note |
-| Lower the writing hand for about 0.3 seconds | Finish that stroke |
-| Select **Pin label** | Attach the selected part's built-in name |
-| Select **Undo note** | Remove the most recent note action on this model |
-| Select **Reset view** | Restore the model's starting pose, preserving notes |
+| ☝️ Point at a button and hold | Press it (a ring fills around the cursor) |
+| 🤏 Pinch over a button | Press it straight away |
+| ☝️ Point at a part of the model and hold | Select that part |
+| 🤏 Pinch and move | Rotate the model |
+| 🤏 🤏 Two pinches, spread / close | Zoom in / out |
+| 🖐️ 🖐️ Two open hands, spread / close | Separate / reassemble the parts |
+| **Write**, then ☝️ index finger | Write a note on the selected part |
+| Open your hand or curl your finger | Lift the pen |
 
-Start with both hands comfortably inside the camera view before zooming or separating. Use one hand when selecting controls. A button held continuously fires once; move away before selecting it again. The central drawing workspace is bounded by the side panels and toolbar.
+With the mouse: drag to rotate, scroll to zoom, click to select, and drag to write after choosing **Write**.
+
+**Keyboard** (in a local window): **1–4** models · **B** library · **/** search · **E** explore · **W** write · **X** cutaway · **O** separate · **N** labels on/off · **L** pin label · **Z** undo · **R** reset view · **S** save · **A** auto-rotate · **Q** quit.
 
 ### A first lesson
 
-1. Choose **Plant cell**. The model starts in cutaway view.
-2. Point at the nucleus, or select it from the Structures list.
-3. Pinch-drag to inspect its shape. Use two pinches to enlarge it.
-4. Choose **Write** and write a short observation in the central area.
-5. Lower your hand to finish. Choose **Explore**, rotate, then Separate: the handwriting travels with the nucleus.
-6. Choose **Try a challenge** and point at the structure matching the question.
+1. Choose **Plant cell**. It opens in cutaway view, with every part labelled.
+2. Point at the nucleus, or pick it from the Structures list.
+3. Pinch-drag to rotate it. Spread two pinches to enlarge it.
+4. Choose **Write** and write an observation next to it.
+5. Choose **Explore**, then **Separate**: your note moves with the nucleus.
+6. Choose **Try a challenge**. Labels hide until you find the answer.
 
-Write mode locks manipulation so a writing gesture cannot also rotate the model. Handwriting stays as editable note strokes; this version does not convert handwriting to typed text. Pin label uses the existing scientific part name. Challenge mode hides unselected part names until an answer is explored; it is a learning prompt, not an assessment system.
+## The model library
 
-## Four bundled teaching models
+Press **B** or choose **Browse models**. Pick a subject on the left, a topic across the top, then a model.
 
-| Model | Structures included |
+| Subject | Topics |
 |---|---|
-| Plant cell | Cell wall, membrane, cytoplasm, central vacuole, nucleus, nucleolus, mitochondria, chloroplasts, Golgi apparatus, ER, ribosomes |
-| Animal cell | Membrane, cytoplasm, nucleus, nucleolus, mitochondria, lysosome, Golgi apparatus, ER, ribosomes |
-| Human heart | Muscle envelope, four chambers, septum, tricuspid and mitral valves, aorta, pulmonary trunk, venae cavae, pulmonary veins |
-| Human lungs | Right and left lungs, trachea, primary bronchi, bronchioles, enlarged alveoli, diaphragm |
+| Plants | Plant cells, leaves, flowers, roots |
+| Human Body | Cells, organs, heart, lungs, brain, bones |
+| Animals | Animal cells, anatomy, insects, marine life |
+| Environment | Water cycle, volcanoes, ecosystems, rocks and fossils |
+| Chemistry | Atoms, protons/electrons, molecules, crystals |
+| Physics & Space | Solar system, spacecraft, electricity, mechanics |
 
-All models are original procedural triangle meshes with perspective, lighting, and a depth buffer. They are **simplified teaching representations**, not anatomical scans or complete reconstructions. Colors, scale, organelle counts, spacing, vessel routes and lobe shapes are illustrative. The heart omits some structures, including semilunar valves. Alveoli are greatly enlarged. ER and membrane folds are abbreviated. Separating parts deliberately breaks their normal spatial relationships. In the starting heart/lung view, the patient's right is on the viewer's left; rotation changes that relationship.
+- **Built-in models** work offline straight away.
+- **Smithsonian and NIH** models download without an account.
+- **Sketchfab** models need your own free Sketchfab API token. Create a file called `sketchfab_token.txt` in the AirLab folder and paste the token into it. Git ignores that file, so your token is never committed. You can set the `SKETCHFAB_API_TOKEN` environment variable instead.
 
-Cutaway removes the model-local front halves of designated shells, including the nucleus. Rotate the opening toward you if the interior becomes obscured. These are open teaching shells, not capped volumetric slices. Selection uses the same clipping rule as rendering.
+Downloaded models are cached in `model_cache/` and open offline afterwards. To prepare everything before a lesson, run `python airlab.py --download-all` (or choose **Download all** in the library), then choose **Show ready offline**. If anything fails, `model_cache/download_report.json` says why. Rerun the same command to resume.
 
-The four teaching models work offline. The catalogue adds online assets through the importer; additional authored teaching models can still be added in `airlab_models.py`.
+Imported models are labelled with the mesh names their author used, which may be generic (such as `Object_5`). A surface scan can't show inside parts it doesn't contain, so cutaway is off for imported models. Limits: 60 MB per download, 300,000 triangles and 180 meshes per model.
 
-## Notes and orientation
+## The optional AI tutor
 
-Notes automatically save after completed strokes and again on exit to `airlab_notes.json` beside the script. Use `--notes` to choose another path. Each stroke stores coordinates relative to its selected part, so it follows rotation, zoom, and separation. Notes are projected as visible overlays, rather than hidden by the model's surfaces. Up to 500 notes per model are retained; Undo keeps 30 actions during a session. A malformed notes file is reported instead of silently overwritten.
-
-Normal output keeps text readable for viewers of the outgoing feed. If Discord mirrors your self-view, use the optional local preview for readable controls, or run:
+`airlab_presenter.py` includes a tutor panel that explains the selected part, goes deeper, or quizzes you. It uses [Ollama](https://ollama.com) running on your own computer, so nothing leaves your machine.
 
 ```bash
-python airlab.py --self-view mirrored
+ollama pull llama3.2
+python airlab_presenter.py --preview-only
 ```
 
-That option flips the entire outgoing workspace so the mirrored self-view is readable. **Remote viewers then see reversed text and anatomy orientation.** A single video frame cannot simultaneously correct two viewers applying different mirror transforms. Prefer normal output when teaching others. The local preview remains readable in either setting.
+Use `--ai-model <name>` to choose another installed model, or `--no-ai` to turn the tutor off. Generated text can be wrong, so check it before teaching from it.
 
-## Performance and troubleshooting
+## How the code is organised
 
-Light mode outputs 24 FPS, renders 3D at 640 × 360, and draws controls at 1280 × 720. Hand inference normally runs at 12 Hz, rising to 24 Hz in Write mode. Balanced uses 30 FPS, 960 × 540 3D rendering, and 20 Hz tracking. Meshes are built once and reused. Recognition is synchronous with no growing work queue. This limits workload but cannot guarantee a frame rate on every computer.
+```
+AIRLAB/
+├── airlab.py              entry point: arguments, webcam, virtual camera, main loop
+├── airlab_presenter.py    alternative entry point: live face + workspace + AI tutor
+├── requirements.txt       Python packages
+├── catalogue.json         the 119 starter library entries (source, author, licence)
+├── airlab_models.py       the 4 built-in models, built from code (meshes, parts, colours)
+├── airlab_scene.py        3D camera, rotation/zoom/separate, clicking on parts, notes; OpenGL renderer
+├── airlab_app.py          the workspace screen: buttons, part labels, notes, gestures → actions
+├── airlab_library_ui.py   the model library screen (extends airlab_app.py)
+├── airlab_tracking.py     hand landmarks → pointing / pinch / open palm, pen smoothing
+├── airlab_controls.py     steady cursor, point-and-hold timer, smooth zoom
+├── airlab_catalog.py      searching Sketchfab / Smithsonian, safe downloads, cache
+├── airlab_import.py       loading GLB / glTF files into AirLab parts
+├── airlab_offline.py      "Download all": one model at a time, checked before marked ready
+├── airlab_tutor.py        local Ollama tutor
+├── tests/                 automated tests
+├── THIRD_PARTY_MODELS.md  credits and licences for third-party models
+└── TEST_REPORT.md         what the tests cover
+```
 
-- **No virtual camera:** use `--preview-only` to check AirLab independently, then check the virtual-camera setup that Gesture Studio uses.
-- **No webcam:** try `--camera 1` or close the application using that camera. Mouse mode remains available.
-- **Recognition misses:** use even lighting, keep the full hand in frame, and avoid overlap between two hands. No live-camera accuracy guarantee is implied by the automated tests.
-- **Writing breaks:** brief gaps up to 0.3 seconds are bridged when the same hand returns nearby; a distant return starts a new stroke to avoid a long stray line.
-- **Model fills the workspace:** bring two pinches together, or Reset view. At high zoom or full separation, some geometry may move behind the panels.
-- **OpenGL unavailable:** install the graphics driver appropriate to your computer. There is no flat-image fallback.
-- **Linux native-library errors:** the environment needs its OpenGL/EGL/GLES libraries. Our Linux integration run supplied a missing `libGLESv2.so.2` locally.
+Files the app creates for you, and which git ignores: `.venv/`, `model_cache/`, `gesture_recognizer.task` (the hand model), `airlab_notes.json` (your notes) and `sketchfab_token.txt`.
 
-Keyboard shortcuts in local windows: **B** library, **/** search in the library, **1–4** choose bundled models in the workspace, **E** Explore, **W** Write, **X** Cutaway, **O** Separate, **L** Pin label, **Z** Undo, **R** Reset view, **S** Save, **Q/Escape** quit.
+### One frame (`airlab.py`)
 
-## Validation
+```
+camera frame → MediaPipe gesture recognizer → 21 hand landmarks       (airlab.py)
+landmarks    → pointing / pinch / open palm, per hand                  (airlab_tracking.py)
+gestures     → press button, select part, rotate, zoom, separate, write (airlab_app.py → update)
+draw the 3D model with OpenGL                                          (airlab_scene.py → Renderer)
+draw part labels, notes, panels and cursor on top                      (airlab_app.py → frame)
+send to the virtual camera and/or show in the window                   (airlab.py)
+```
 
-See `TEST_REPORT.md`. Fifty-one automated tests passed, including real OpenGL rendering and an actual MediaPipe pipeline with simulated camera frames and a simulated output sink. Tests do not replace verification with a physical webcam or a real Discord call.
+This repeats 24–30 times a second. The mouse and your hands call the same actions in `airlab_app.py`, so the rest of the app doesn't care which one you used.
+
+### Where each idea lives
+
+| Idea | File |
+|---|---|
+| Building 3D shapes from code (ellipsoids, tubes) | `airlab_models.py` → `ellipsoid`, `tube` |
+| A model is a list of named parts | `airlab_models.py` → `Part`, `Model` |
+| Rotation, zoom and "separate" as matrices | `airlab_scene.py` → `Scene.matrix` |
+| Clicking on a 3D part (ray–triangle test) | `airlab_scene.py` → `Scene.pick` |
+| Cutaway (hide the front half in the shader) | `airlab_scene.py` → `FRAGMENT` |
+| Notes that follow a part | `airlab_scene.py` → `ink_point`, `airlab_app.py` → `draw_notes` |
+| Automatic part labels with leader lines | `airlab_app.py` → `draw_part_labels` |
+| Point-and-hold to press | `airlab_controls.py` → `DwellSelection` |
+| Smoothing a shaky hand | `airlab_tracking.py` → `OneEuro` |
+| Which gesture means what | `airlab_app.py` → `update` |
+| Importing someone else's 3D file | `airlab_import.py` → `load_model` |
+
+## Troubleshooting
+
+- **Webcam not found:** try `--camera 1`, or close other apps using the camera. `--mouse` always works.
+- **Virtual camera unavailable:** check AirLab works with `--preview-only` first, then install or restart your virtual camera driver.
+- **OpenGL error at start:** update your graphics driver. AirLab needs OpenGL 3.3.
+- **Hands not recognised well:** use even lighting, keep your whole hand in view, and don't overlap your hands.
+- **Model too big:** bring two pinches together, or press **R** to reset the view.
+- **Mirrored text in Discord:** your self-view is mirrored, but viewers see normal text. `--self-view mirrored` flips it for you, but then viewers see it reversed.
+
+## Tests
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-Catalogue and importer regression tests are included. The optional native-model integration test skips unless `AIRLAB_TEST_MODEL` points to a valid `gesture_recognizer.task` file. The default tests still exercise real OpenGL and controller behavior.
+The tests include real OpenGL rendering and a MediaPipe pipeline on simulated camera frames. They don't replace trying it with a real webcam.
 
-## Sources and credits
+## About the models
 
-Scientific descriptions were checked against OpenStax; all geometry and layout in this prototype were authored for AirLab rather than copied from their illustrations.
+The four built-in models are original, simplified teaching models built in code. They are not anatomical scans. Colours, sizes and counts are illustrative: the alveoli are greatly enlarged, and the heart leaves out some structures such as the semilunar valves. In the heart and lungs, the patient's right is on the screen's left. Part descriptions were checked against OpenStax:
 
 - [OpenStax Biology 2e — Eukaryotic Cells](https://openstax.org/books/biology-2e/pages/4-3-eukaryotic-cells)
 - [OpenStax Anatomy and Physiology 2e — Heart Anatomy](https://openstax.org/books/anatomy-and-physiology-2e/pages/19-1-heart-anatomy)
 - [OpenStax Anatomy and Physiology 2e — Respiratory Structures](https://openstax.org/books/anatomy-and-physiology-2e/pages/22-1-organs-and-structures-of-the-respiratory-system)
-- Hand tracking uses [Google MediaPipe Gesture Recognizer](https://ai.google.dev/edge/mediapipe/solutions/vision/gesture_recognizer/python). The downloadable model is supplied by Google, not bundled in this ZIP.
-- Hand icons: Twitter, Inc. and contributors, [Twemoji](https://github.com/jdecked/twemoji), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Original PNGs are embedded and resized for display.
-- Hand feature extraction and adaptive pen smoothing are adapted from this project's Gesture Studio code.
 
-## Additional launch options
+Library models keep their author, source and licence, which are shown in the app. Noncommercial and ShareAlike conditions still apply to models with those licences. See `THIRD_PARTY_MODELS.md`.
 
-```bash
-python airlab.py --mouse
-python airlab.py --import-model "path/to/model.glb" --preview-only
-python airlab.py --start-in-model --model heart
-python airlab.py --cache "path/to/airlab-cache"
-```
+## Credits
 
-The previous launch modes remain: default virtual camera, `--preview-only` classroom window, `--preview` alongside Discord, and `--mouse` without a webcam. Mouse mode can still download online assets; only hand inference/model download is omitted.
-
-## Online collection references
-
-- [Sketchfab Download API](https://sketchfab.com/developers/download-api)
-- [Sketchfab authentication and API contract](https://docs.sketchfab.com/data-api/v3/index.html)
-- [Smithsonian 3D API](https://3d-api.si.edu/api-docs/)
-- [Smithsonian Open Access](https://www.si.edu/openaccess/faq)
-- [NIH animal-cell source entry](https://3d.nih.gov/entries/3DPX-015797), by destacados tv, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Imported and rotated in the demonstration; geometry is not bundled.
-
-The preview is a scripted recording of the actual app, not a live gesture trial. Catalogue thumbnails are supplied by their credited model providers/authors; they are fetched on demand, not bundled as model files.
+- Hand tracking: [Google MediaPipe Gesture Recognizer](https://ai.google.dev/edge/mediapipe/solutions/vision/gesture_recognizer/python) (downloaded on first run, not included).
+- Hand icons: [Twemoji](https://github.com/jdecked/twemoji) by Twitter, Inc. and contributors, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Model sources: [Sketchfab Download API](https://sketchfab.com/developers/download-api), [Smithsonian 3D API](https://3d-api.si.edu/api-docs/), [NIH 3D](https://3d.nih.gov).
