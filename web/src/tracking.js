@@ -46,6 +46,33 @@ export function smoothInk(points) {
   return out;
 }
 
+// ---- user settings: sensitivity (how far the hand moves) and smoothing ----
+
+const SETTINGS_KEY = 'airlab-hand-settings';
+/** 1..10. Sensitivity 5 and smoothing 5 are the defaults. */
+export const handSettings = { sensitivity: 5, smoothing: 5 };
+try { Object.assign(handSettings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch { /* keep defaults */ }
+
+/** Change settings (any subset), apply them and remember them on this device. */
+export function setHandSettings(patch) {
+  for (const k of ['sensitivity', 'smoothing']) if (k in patch) handSettings[k] = clamp(Math.round(+patch[k] || 5), 1, 10);
+  applyReach();
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(handSettings)); } catch { /* private mode: keep in memory */ }
+}
+
+// Higher sensitivity = a smaller reach box = less hand movement to cross the screen.
+function applyReach() {
+  const s = handSettings.sensitivity;
+  const k = s <= 5 ? 1 + (5 - s) * 0.05 : 0.88 ** (s - 5);  // 1.2x box at 1, 0.53x at 10
+  const w = 0.80 * k, h = 0.66 * k, cx = 0.5, cy = clamp(0.39, h / 2 + 0.02, 0.98 - h / 2);
+  REACH_X[0] = cx - w / 2; REACH_X[1] = cx + w / 2;
+  REACH_Y[0] = cy - h / 2; REACH_Y[1] = cy + h / 2;
+}
+applyReach();
+
+// Smoothing 1 follows every twitch, 10 is very calm. The filter still speeds up for fast moves.
+const smoothingCutoff = () => 6 * 0.75 ** (handSettings.smoothing - 1);
+
 // ---- reading gestures from the 21 landmarks ----
 
 const px = (lm, i) => [lm[i].x * W, lm[i].y * H];
@@ -59,36 +86,72 @@ function isPointing(lm, penDown) {
   return penDown ? fingerUp(lm, 8, 6, 1.0) && others <= 1 : fingerUp(lm, 8, 6, 1.1) && others === 0;
 }
 
-export class Hands {
-  constructor() { this.pinches = new Map(); }
+/** A yes/no that only changes after it has read the new value for a few frames in a row. */
+class Steady {
+  constructor(on = 2, off = 2) { this.on = on; this.off = off; this.value = false; this.count = 0; }
+  update(raw) {
+    if (raw === this.value) this.count = 0;
+    else if (++this.count >= (raw ? this.on : this.off)) { this.value = raw; this.count = 0; }
+    return this.value;
+  }
+}
 
-  /** MediaPipe result -> simple hand records in screen pixels. `mirror` flips x like a mirror. */
-  read(result, penKey = null, mirror = true) {
-    const hands = [];
-    const handedness = result.handedness || result.handednesses || [];
-    (result.landmarks || []).forEach((raw, index) => {
-      const lm = raw.map(p => ({ x: mirror ? 1 - p.x : p.x, y: p.y, z: p.z }));
-      let label = handedness[index]?.[0]?.categoryName || String(index);
-      if (hands.some(h => h.key === label)) label += index;
+/** One hand followed from frame to frame: smoothed landmarks and steady gestures. */
+class Track {
+  constructor(id) {
+    this.id = id; this.seen = -100; this.wrist = null; this.pinchRaw = false;
+    this.filters = Array.from({ length: 42 }, () => new OneEuro());
+    // A pinch must hold 2 frames to start and 3 to end, so a drag never drops mid-way.
+    this.pinch = new Steady(2, 3); this.pointing = new Steady(2, 2); this.palm = new Steady(3, 3);
+  }
+  smooth(lm, now) {
+    const cutoff = smoothingCutoff();
+    return lm.map((p, i) => {
+      const fx = this.filters[2 * i], fy = this.filters[2 * i + 1];
+      fx.minCutoff = fy.minCutoff = cutoff; fx.beta = fy.beta = 0.02;
+      return { x: fx.filter(p.x * W, now) / W, y: fy.filter(p.y * H, now) / H, z: p.z };
+    });
+  }
+}
+
+export class Hands {
+  constructor() { this.tracks = []; this.nextId = 1; }
+
+  /** Match each detected hand to the nearest hand from the last frames, so keys never swap. */
+  match(wrists, now) {
+    const free = this.tracks.filter(t => now - t.seen < 0.5);
+    return wrists.map(w => {
+      let best = null, bestD = 0.25; // a fraction of the picture
+      for (const t of free) { const dd = Math.hypot(t.wrist[0] - w[0], t.wrist[1] - w[1]); if (dd < bestD) { best = t; bestD = dd; } }
+      if (best) { free.splice(free.indexOf(best), 1); if (now - best.seen > 0.25) best.filters.forEach(f => f.reset()); return best; }
+      const t = new Track('hand' + this.nextId++); this.tracks.push(t); return t;
+    });
+  }
+
+  /** MediaPipe result -> hand records in screen pixels. `mirror` flips x like a mirror. */
+  read(result, penKey = null, mirror = true, now = performance.now() / 1000) {
+    const raws = (result.landmarks || []).map(raw => raw.map(p => ({ x: mirror ? 1 - p.x : p.x, y: p.y, z: p.z })));
+    const tracks = this.match(raws.map(lm => [lm[0].x, lm[0].y]), now);
+    const hands = raws.map((raw, index) => {
+      const track = tracks[index]; track.seen = now; track.wrist = [raw[0].x, raw[0].y];
+      const lm = track.smooth(raw, now), label = track.id;
       const point = i => screenPoint(lm[i].x, lm[i].y);
       const palm = Math.max(d(lm, 5, 17), d(lm, 0, 9), 20);
       const ratio = d(lm, 4, 8) / palm;
-      const pinch = ratio < (this.pinches.get(label) ? 0.47 : 0.30);
-      this.pinches.set(label, pinch);
+      track.pinchRaw = ratio < (track.pinchRaw ? 0.47 : 0.30);
+      const pinch = track.pinch.update(track.pinchRaw);
       const [index_, middle, ringUp, pinky] = [[8, 6], [12, 10], [16, 14], [20, 18]].map(([t, p]) => fingerUp(lm, t, p));
-      let gesture = index_ && middle && ringUp && pinky ? 'Open_Palm' : null;
       const top = result.gestures?.[index]?.[0];
-      if (top && top.score > 0.7 && top.categoryName === 'Open_Palm') gesture = 'Open_Palm';
-      if (pinch) gesture = null;
+      const open = (index_ && middle && ringUp && pinky) || (top?.score > 0.7 && top.categoryName === 'Open_Palm');
+      const gesture = track.palm.update(open && !pinch) ? 'Open_Palm' : null;
+      const pointing = track.pointing.update(isPointing(lm, label === penKey) && !pinch);
       const tip = point(8), thumb = point(4);
-      hands.push({
+      return {
         key: label, tip, pinchPoint: [(tip[0] + thumb[0]) / 2, (tip[1] + thumb[1]) / 2], palm: point(9),
-        pinch, pointing: isPointing(lm, label === penKey) && !pinch, gesture,
-        fingerSpan: ratio, zoomPose: !middle && !ringUp && !pinky, landmarks: lm,
-      });
+        pinch, pointing, gesture, fingerSpan: ratio, zoomPose: !middle && !ringUp && !pinky, landmarks: lm,
+      };
     });
-    const live = new Set(hands.map(h => h.key));
-    for (const k of [...this.pinches.keys()]) if (!live.has(k)) this.pinches.delete(k);
+    this.tracks = this.tracks.filter(t => now - t.seen < 1);
     return hands;
   }
 }
@@ -96,16 +159,16 @@ export class Hands {
 // ---- turning hands into a cursor and selections ----
 
 export class GesturePointer {
-  constructor() { this.filters = [new OneEuro(3.0, 0.03), new OneEuro(3.0, 0.03)]; this.owner = null; this.lastSeen = -100; this.point = null; this.pinched = false; }
+  constructor() { this.owner = null; this.lastSeen = -100; this.point = null; this.pinched = false; this.holdUntil = -1; }
   update(hand, now) {
     // Clamp to the screen: overshooting the edge still lands on edge buttons.
     const raw = [clamp(hand.tip[0], 0, W - 1), clamp(hand.tip[1], 0, H - 1)];
-    const lock = hand.pinch && !this.pinched && hand.key === this.owner && now - this.lastSeen < 0.22 && this.point && dist(raw, this.point) < 80;
-    this.pinched = hand.pinch;
-    if (lock) { this.lastSeen = now; return [...this.point]; }
-    if (hand.key !== this.owner || now - this.lastSeen > 0.25 || (this.point && dist(raw, this.point) > 250)) this.filters.forEach(f => f.reset());
-    this.owner = hand.key; this.lastSeen = now;
-    this.point = raw.map((v, k) => this.filters[k].filter(v, now));
+    const same = hand.key === this.owner && now - this.lastSeen < 0.25;
+    // Closing a pinch pulls the fingertip; hold the cursor still for a moment so the click lands where you aimed.
+    if (hand.pinch && !this.pinched && same && this.point && dist(raw, this.point) < 80) this.holdUntil = now + 0.15;
+    this.pinched = hand.pinch; this.owner = hand.key; this.lastSeen = now;
+    if (now < this.holdUntil && this.point) return [...this.point];
+    this.point = raw;
     return [...this.point];
   }
 }
