@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AirLab · Science with your hands</title>
+  <meta name="description" content="A 3D science lab you control with your hands through the webcam. Hand tracking runs in your browser; no video is uploaded.">
+  <link rel="stylesheet" href="styles.css">
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+  </script>
+</head>
+<body>
+  <div id="stage">
+    <div class="workspace"><i class="floor a"></i><i class="floor b"></i></div>
+    <canvas id="gl"></canvas>
+    <canvas id="overlay"></canvas>
+
+    <header>
+      <h1>AIRLAB</h1><span class="tag">SCIENCE, WITH YOUR HANDS</span>
+      <span id="mode" class="corner">01 / EXPLORE</span><span class="corner second">REAL 3D / IN YOUR BROWSER</span>
+      <span class="small library">MODEL LIBRARY</span><span class="small count">4 interactive studies</span>
+    </header>
+
+    <section class="panel left"><h3>STRUCTURES</h3></section>
+    <section class="panel right">
+      <h3>PART INSPECTOR</h3>
+      <div id="inspector"></div>
+      <div id="camera"><video id="video" playsinline muted></video><canvas id="skeleton" width="221" height="124"></canvas><p id="camera-off">Choose <b>Use hands</b> to control AirLab with your webcam. The video stays on this device.</p></div>
+    </section>
+
+    <div id="model-name" class="model-name"></div><div id="subtitle" class="subtitle"></div>
+    <div class="disclaimer">SIMPLIFIED TEACHING MODEL / NOT TO SCALE</div>
+    <div id="challenge" hidden></div>
+    <div id="buttons"></div>
+
+    <footer>
+      <p id="message"></p>
+      <p class="legend">🤏 Rotate &nbsp; 🤏🤏 Zoom &nbsp; ☝️ Inspect / write &nbsp; 🖐️🖐️ Separate &nbsp; · &nbsp; Mouse: drag, scroll, click &nbsp; · &nbsp; Keys: 1–4 W E X O L Z R N H</p>
+      <p id="status"></p>
+    </footer>
+
+    <canvas id="cursor"></canvas>
+  </div>
+  <noscript>AirLab needs JavaScript and WebGL.</noscript>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

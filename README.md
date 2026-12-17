@@ -6,6 +6,8 @@ It ships with four teaching models (plant cell, animal cell, human heart, human 
 
 Everything runs on your own computer. Hand tracking happens locally and no video is uploaded. The output can go to a virtual camera, so you can teach with it live in Discord or Zoom.
 
+**Try it in your browser:** [airlab-iota.vercel.app](https://airlab-iota.vercel.app). No install. It has the four built-in models with labels, cutaway, separate, notes and hand control through your webcam. The online model library, virtual camera and AI tutor are only in the desktop app.
+
 **Teaching this?** The `learn/` folder has a 12-step course, with a full lesson for every step, in which students rebuild AirLab from scratch with a coding agent, learning each idea first. Start with [learn/README.md](learn/README.md).
 
 ## Run it
@@ -111,6 +113,26 @@ python airlab_presenter.py --preview-only
 ```
 
 Use `--ai-model <name>` to choose another installed model, or `--no-ai` to turn the tutor off. Generated text can be wrong, so check it before teaching from it.
+
+## The web version
+
+The `web/` folder is a browser version of AirLab, hosted on Vercel at [airlab-iota.vercel.app](https://airlab-iota.vercel.app). It is a static site with no build step: Three.js draws the models and MediaPipe tracks your hands in the browser, both loaded from a CDN. Hand tracking runs on your device and no video is uploaded. Notes are saved in the browser.
+
+| File | What it does |
+| --- | --- |
+| `web/src/models.js` | The four models, ported from `airlab_models.py` (same meshes, part for part) |
+| `web/src/scene.js` | Rendering with the same shader, cutaway, picking and projection |
+| `web/src/tracking.js` | Camera, MediaPipe, reach box, OneEuro filter, pointer and dwell selection |
+| `web/src/app.js` | Buttons, part labels, notes and gesture handling |
+| `web/src/main.js` | Fits the 1280 x 720 stage to the window and runs the frame loop |
+
+Run it locally with any static server, then open http://127.0.0.1:8765:
+
+```bash
+python -m http.server 8765 --bind 127.0.0.1 --directory web
+```
+
+The camera only works on `https://` or `localhost`. To host your own copy, import this repo in Vercel and set **Root Directory** to `web`, or run `vercel deploy --prod` from inside `web/`. The online model library is left out of the web version because its Sketchfab token can't be put in a public page.
 
 ## How the code is organised
 

@@ -1,0 +1,54 @@
+/* The stage is a fixed 1280 x 720 layout (the same coordinates as the Python app),
+   scaled to fit the window by main.js. */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #0b0f12; overflow: hidden; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #e9ede7; }
+#stage { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; background: #11161a; overflow: hidden; user-select: none; touch-action: none; }
+#stage canvas { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; }
+#gl { z-index: 1; } #overlay { z-index: 2; pointer-events: none; } #cursor { z-index: 20; pointer-events: none; }
+
+.workspace { position: absolute; left: 253px; top: 144px; width: 745px; height: 452px;
+  background-image: radial-gradient(circle, #212c30 1px, transparent 1.5px); background-size: 34px 34px; background-position: 0 2px; }
+.floor { position: absolute; border: 1px solid #1c2b2b; border-radius: 50%; }
+.floor.a { left: 139px; top: 380px; width: 440px; height: 60px; } .floor.b { left: 201px; top: 389px; width: 316px; height: 42px; border-color: #192526; }
+
+header, .panel, footer, #buttons, .model-name, .subtitle, .disclaimer, #challenge { position: absolute; z-index: 5; }
+header { left: 0; top: 0; width: 1280px; height: 144px; background: #11161a; pointer-events: none; }
+header h1 { position: absolute; left: 27px; top: 16px; margin: 0; font-size: 30px; letter-spacing: 1px; }
+header .tag { position: absolute; left: 211px; top: 33px; font-size: 12px; color: #8febae; letter-spacing: .5px; }
+header .corner { position: absolute; left: 1027px; top: 24px; font-size: 11px; color: #96a29e; }
+header .corner.second { top: 44px; color: #8febae; font-size: 10px; }
+header .small { position: absolute; left: 28px; font-size: 13px; color: #96a29e; } .library { top: 92px; } .count { top: 113px; font-size: 12px !important; }
+
+.panel { top: 151px; height: 438px; background: #1a2126; border-radius: 3px; }
+.panel h3 { margin: 18px 14px 0; font-size: 12px; font-weight: 600; color: #8febae; letter-spacing: .5px; }
+.panel.left { left: 24px; width: 223px; } .panel.right { left: 1011px; width: 245px; }
+/* Mask strips so geometry never shows outside the workspace. */
+.panel.left::before { content: ""; position: absolute; left: -24px; top: -7px; width: 229px; height: 452px; background: #11161a; z-index: -1; }
+.panel.right::before { content: ""; position: absolute; left: -13px; top: -7px; width: 282px; height: 452px; background: #11161a; z-index: -1; }
+#inspector { margin: 12px 16px 0; height: 225px; overflow: hidden; }
+#inspector h2 { margin: 0 0 10px; font-size: 20px; font-weight: 500; }
+#inspector p { margin: 0 0 9px; font-size: 13.5px; line-height: 1.45; }
+#inspector .mint { color: #8febae; } #inspector .muted { color: #96a29e; font-size: 12.5px; }
+#camera { position: absolute; left: 12px; top: 249px; width: 221px; height: 124px; background: #121a1e; border: 1px solid #2d3a41; overflow: hidden; }
+#camera video, #camera canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#camera video { transform: scaleX(-1); opacity: 0; } #camera.live video { opacity: 1; }
+#camera-off { margin: 0; padding: 22px 16px; font-size: 12.5px; color: #96a29e; line-height: 1.45; } #camera.live #camera-off { display: none; }
+
+.model-name { left: 274px; top: 154px; font-size: 11px; color: #8febae; letter-spacing: .5px; }
+.subtitle { left: 274px; top: 176px; font-size: 11.5px; color: #96a29e; }
+.disclaimer { left: 354px; top: 576px; font-size: 10px; color: #96a29e; letter-spacing: .3px; }
+#challenge { left: 268px; top: 202px; width: 715px; height: 65px; background: #26362a; padding: 10px 13px; z-index: 6; }
+#challenge b { display: block; font-size: 12px; color: #8febae; margin-bottom: 6px; } #challenge span { font-size: 14px; }
+
+#buttons { left: 0; top: 0; width: 0; height: 0; z-index: 8; }
+.btn { position: absolute; background: #1f2830; border: 1px solid #2d3a41; border-radius: 2px; color: #e9ede7; font-size: 14.5px;
+  display: flex; align-items: center; padding: 0 10px; cursor: pointer; overflow: hidden; white-space: nowrap; }
+.btn.part { font-size: 12.5px; padding-left: 23px; } .btn.part i { position: absolute; left: 9px; top: 11px; width: 6px; height: 6px; border-radius: 50%; }
+.btn.active { background: #354d41; border-color: #8febae; } .btn.hover { background: #3d583d; }
+.btn b { position: absolute; left: 0; bottom: 0; height: 2px; width: 0; background: #8febae; }
+
+footer { left: 0; top: 596px; width: 1280px; height: 124px; background: #11161a; pointer-events: none; }
+footer p { position: absolute; margin: 0; font-size: 12.5px; color: #96a29e; }
+#message { left: 29px; top: 76px; } .legend { left: 29px; top: 102px; font-size: 12px !important; color: #e9ede7 !important; } #status { left: 980px; top: 102px; color: #8febae !important; font-size: 12px !important; }
+
+#toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #26362a; color: #e9ede7; padding: 10px 16px; border-radius: 4px; font-size: 14px; z-index: 50; max-width: 90vw; }

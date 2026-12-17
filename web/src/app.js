@@ -1,0 +1,394 @@
+// The AirLab workspace: buttons, part labels, notes, and gestures -> actions.
+// Ported from airlab_app.py. Everything is laid out on a 1280 x 720 stage.
+import { W, H } from './scene.js';
+import { OneEuro, GesturePointer, DwellSelection, SmoothZoom, stickyHit, smoothInk } from './tracking.js';
+
+const MINT = '#8febae', GOLD = '#f6ca6c', TEXT = '#e9ede7', MUTED = '#96a29e', PANEL = '#1a2126', EDGE = '#2d3a41', BG = '#11161a';
+const NOTES_KEY = 'airlab-notes';
+const inWorkspace = (x, y) => 252 < x && x < 997 && 145 < y && y < 595;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const rgb = c => `rgb(${c.map(v => Math.round(v * 255)).join(',')})`;
+
+export class AirLab {
+  constructor(scene, dom) {
+    this.scene = scene; this.dom = dom;
+    this.mode = 'Explore'; this.cursor = null; this.hover = null; this.hoverProgress = 0;
+    this.prevPinches = new Set(); this.manip = null; this.manipTime = -100;
+    this.stroke = null; this.strokeOwner = null; this.strokeTime = 0; this.lastPen = null;
+    this.pointer = new GesturePointer(); this.selection = new DwellSelection(); this.zoomControl = new SmoothZoom();
+    this.filters = [new OneEuro(1.7, 0.018), new OneEuro(1.7, 0.018)];
+    this.message = 'Point at a part to inspect it.'; this.challenge = false; this.completed = false;
+    this.mouseDown = false; this.mouseLast = null; this.mouseCapture = false;
+    this.showLabels = true; this.handsOn = false; this.handsLoading = false; this.inputStatus = 'Mouse: drag to rotate, scroll to zoom';
+    this.anchors = new Map(); this.undo = [];
+    this.notes = this.loadNotes();
+    this.buttons = []; this.rebuildButtons();
+  }
+
+  get annotations() { return (this.notes[this.scene.model.id] ??= []); }
+
+  // ---------- buttons ----------
+  rebuildButtons() {
+    const b = [], s = this.scene;
+    s.models.forEach((m, i) => b.push({ id: `model:${i}`, box: [267 + i * 178, 83, 165, 47], label: m.name }));
+    s.model.parts.forEach((p, i) => b.push({ id: `part:${p.id}`, box: [35, 193 + i * 31, 203, 27], label: p.name, part: p }));
+    [['explore', 'Explore'], ['write', 'Write'], ['label', 'Pin label'], ['cut', 'Cutaway'], ['explode', 'Separate'], ['undo', 'Undo note'], ['reset', 'Reset view'], ['save', 'Save notes']]
+      .forEach(([id, label], i) => b.push({ id, box: [25 + i * 155, 613, 144, 42], label }));
+    b.push({ id: 'challenge', box: [1026, 530, 214, 39], label: this.challenge ? 'Exit challenge' : 'Try a challenge' });
+    b.push({ id: 'zoom', box: [565, 25, 210, 42], label: 'Finger zoom' });
+    b.push({ id: 'hands', box: [790, 25, 210, 42], label: this.handsLoading ? 'Starting camera…' : this.handsOn ? 'Hands: on' : 'Use hands' });
+    b.push({ id: 'labels', box: [1010, 83, 230, 40], label: this.showLabels ? 'Labels: on' : 'Labels: off' });
+    this.buttons = b;
+    const layer = this.dom.buttons; layer.replaceChildren();
+    for (const btn of b) {
+      const el = document.createElement('div'); el.className = 'btn' + (btn.part ? ' part' : '');
+      Object.assign(el.style, { left: btn.box[0] + 'px', top: btn.box[1] + 'px', width: btn.box[2] + 'px', height: btn.box[3] + 'px' });
+      if (btn.part) { const dot = document.createElement('i'); dot.style.background = rgb(btn.part.color); el.append(dot); }
+      const span = document.createElement('span'); span.textContent = btn.label; el.append(span);
+      const bar = document.createElement('b'); el.append(bar);
+      btn.el = el; btn.span = span; btn.bar = bar; layer.append(el);
+    }
+  }
+
+  buttonAt(p) { return p ? this.buttons.find(b => b.box[0] <= p[0] && p[0] <= b.box[0] + b.box[2] && b.box[1] <= p[1] && p[1] <= b.box[1] + b.box[3])?.id ?? null : null; }
+
+  activate(id) {
+    this.finishStroke(); this.manip = null; this.zoomControl.reset();
+    const s = this.scene;
+    if (id.startsWith('model:')) {
+      s.switch(+id.split(':')[1]); this.mode = 'Explore'; this.challenge = false; this.completed = false;
+      this.message = 'New model ready. Point at a part.';
+    } else if (id.startsWith('part:')) this.select(id.slice(5));
+    else if (['explore', 'write', 'zoom'].includes(id)) {
+      if (id === 'write' && !s.selected) { this.message = 'Select a part before writing.'; return; }
+      this.mode = id[0].toUpperCase() + id.slice(1);
+      if (id === 'write') { s.explode = s.targetExplode; this.message = 'Point to write. Curl your index or open your hand to lift the pen. With the mouse, drag to write.'; }
+      else if (id === 'zoom') this.message = 'Keep other fingers curled. Spread thumb + index to zoom in; bring them together to zoom out.';
+      else this.message = 'Pinch and move to rotate. With the mouse, drag.';
+    } else if (id === 'labels') { this.showLabels = !this.showLabels; this.message = this.showLabels ? 'Part labels shown.' : 'Part labels hidden.'; }
+    else if (id === 'hands') { this.dom.onHands?.(); return; }
+    else if (id === 'cut') s.open = !s.open;
+    else if (id === 'explode') { s.targetExplode = s.targetExplode > 0.5 ? 0 : 1; if (s.targetExplode) s.open = true; }
+    else if (id === 'reset') { s.resetPose(); this.message = 'View reset. Your notes are kept.'; }
+    else if (id === 'undo') this.message = this.undoNote() ? 'Last note removed.' : 'No note to undo on this model.';
+    else if (id === 'label') {
+      if (!s.selected) this.message = 'Select a part first.';
+      else if (this.annotations.length >= 500) { this.message = 'Note limit reached. Undo a note first.'; return; }
+      else { this.addNote({ kind: 'label', part: s.selected, points: [[0, 0, 0]] }); this.message = 'Part label attached.'; }
+    } else if (id === 'save') { this.saveNotes(); this.message = 'Notes saved in this browser.'; }
+    else if (id === 'challenge') { this.challenge = !this.challenge; this.completed = false; this.message = 'Point to your answer.'; }
+    this.rebuildButtons();
+  }
+
+  select(id) {
+    const s = this.scene; s.selected = id;
+    if (this.challenge) {
+      this.completed = id === s.model.answer;
+      this.message = this.completed ? 'Correct! Explain how its structure helps its function.' : 'Not yet. Read the part description and try again.';
+    } else this.message = `Selected ${s.part(id).name}. Choose Write to attach notes.`;
+  }
+
+  // ---------- notes (saved in this browser) ----------
+  loadNotes() {
+    const clean = Object.fromEntries(this.scene.models.map(m => [m.id, []]));
+    try {
+      const data = JSON.parse(localStorage.getItem(NOTES_KEY) || 'null');
+      if (data?.format !== 'airlab-notes' || data.version !== 1) return clean;
+      for (const m of this.scene.models) {
+        const known = new Set(m.parts.map(p => p.id));
+        for (const n of (data.models?.[m.id] || []).slice(0, 500)) {
+          const ok = (n.kind === 'ink' || n.kind === 'label') && known.has(n.part) && Array.isArray(n.points) && n.points.length >= 1 && n.points.length <= 1800
+            && n.points.every(p => Array.isArray(p) && p.length === 3 && p.every(v => Number.isFinite(v) && Math.abs(v) <= 30));
+          if (ok) clean[m.id].push({ kind: n.kind, part: n.part, points: n.points });
+        }
+      }
+    } catch { /* unreadable notes: start fresh, never crash */ }
+    return clean;
+  }
+  saveNotes() {
+    try { localStorage.setItem(NOTES_KEY, JSON.stringify({ format: 'airlab-notes', version: 1, models: this.notes })); }
+    catch { this.message = 'Could not save notes in this browser.'; }
+  }
+  addNote(note) {
+    this.undo.push([this.scene.model.id, JSON.parse(JSON.stringify(this.annotations))]);
+    this.undo = this.undo.slice(-30); this.annotations.push(note); this.saveNotes();
+  }
+  undoNote() {
+    for (let i = this.undo.length - 1; i >= 0; i--) {
+      const [key, notes] = this.undo[i];
+      if (key === this.scene.model.id) { this.notes[key] = notes; this.undo.splice(i, 1); this.saveNotes(); return true; }
+    }
+    return false;
+  }
+
+  finishStroke() {
+    if (this.stroke && this.stroke.points.length >= 2) {
+      let pts = smoothInk(this.stroke.points);
+      if (pts.length > 1800) pts = Array.from({ length: 1800 }, (_, i) => pts[Math.round(i * (pts.length - 1) / 1799)]);
+      this.addNote({ kind: 'ink', part: this.stroke.part, points: pts });
+    }
+    this.stroke = null; this.strokeOwner = null; this.lastPen = null; this.filters.forEach(f => f.reset());
+  }
+
+  pen(point, owner, now) {
+    const s = this.scene; if (!s.selected) return;
+    // A long gap or a distant reappearance starts a new stroke rather than bridging empty space.
+    if (this.stroke && (owner !== this.strokeOwner || now - this.strokeTime > 0.30 || dist(point, this.lastPen) > 105)) this.finishStroke();
+    if (!this.stroke) {
+      if (this.annotations.length >= 500) { this.message = 'Note limit reached. Undo a note first.'; return; }
+      s.updateMatrices();
+      this.stroke = { part: s.selected, points: [], plane: s.partWorldZ(s.selected) + 0.3 }; this.strokeOwner = owner;
+    }
+    const p = point.map((v, k) => this.filters[k].filter(v, now));
+    const local = s.inkPoint(p[0], p[1], this.stroke.part, this.stroke.plane);
+    const last = this.stroke.points.at(-1);
+    if (local && (!last || Math.hypot(local[0] - last[0], local[1] - last[1], local[2] - last[2]) > 0.004)) this.stroke.points.push(local);
+    this.strokeTime = now; this.lastPen = point;
+    if (this.stroke.points.length >= 600) this.finishStroke();
+  }
+
+  // ---------- hands: one action per update, checked in priority order ----------
+  update(hands, now) {
+    const s = this.scene;
+    const pinches = new Set(hands.filter(h => h.pinch).map(h => h.key));
+    const rising = new Set([...pinches].filter(k => !this.prevPinches.has(k))); this.prevPinches = pinches;
+    if (!hands.length) {
+      this.selection.miss(now); this.zoomControl.reset(); this.cursor = null; this.manip = null;
+      if (this.handsOn) this.inputStatus = 'Waiting for hands';
+      if (this.selection.target === null) { this.hover = null; this.hoverProgress = 0; }
+      if (this.stroke && now - this.strokeTime > 0.30) this.finishStroke();
+      return;
+    }
+    hands = [...hands].sort((a, b) => a.key.localeCompare(b.key));
+    const owner = this.strokeOwner || this.pointer.owner;
+    const hand = hands.find(h => h.key === owner) || hands[0];
+    this.cursor = this.pointer.update(hand, now);
+    const button = stickyHit(this.cursor, this.buttons, this.selection.target);
+    if (button && (hand.pointing || hand.pinch) && hands.filter(h => h.pinch).length < 2) {
+      this.manip = null; this.inputStatus = 'Selecting a control'; this.zoomControl.reset();
+      if (this.stroke) this.finishStroke();
+      const fire = this.selection.update(button, hand.pointing, rising.has(hand.key), now, hand.key);
+      this.hover = button; this.hoverProgress = this.selection.progress;
+      if (fire) this.activate(button);
+      return;
+    }
+    if (this.mode === 'Write') {
+      this.selection.miss(now); this.manip = null; this.inputStatus = 'Air pen active';
+      if (this.stroke && !hands.some(h => h.key === this.strokeOwner)) { if (now - this.strokeTime <= 0.30) return; this.finishStroke(); }
+      if (hand.pointing && inWorkspace(...hand.tip)) this.pen(hand.tip, hand.key, now);
+      else { this.finishStroke(); this.inputStatus = 'Pen lifted / move, then point to write'; }
+      this.hover = null; this.hoverProgress = 0; return;
+    }
+    this.finishStroke();
+    const pinched = hands.filter(h => h.pinch), palms = hands.filter(h => h.gesture === 'Open_Palm');
+    if (this.mode === 'Zoom' && pinched.length < 2) {
+      this.selection.miss(now); this.manip = null; this.hover = null; this.hoverProgress = 0;
+      if (hands.length === 1 && hand.zoomPose && inWorkspace(...this.cursor)) {
+        s.zoom = this.zoomControl.update(`fingers:${hand.key}`, clamp(hand.fingerSpan, 0.12, 2), s.zoom, now);
+        this.inputStatus = `Finger zoom: ${s.zoom.toFixed(2)}x`;
+      } else { this.zoomControl.reset(); this.inputStatus = 'Thumb + index in model area'; }
+      return;
+    }
+    if (pinched.length >= 2) {
+      this.selection.miss(now);
+      const [a, b] = pinched;
+      s.zoom = this.zoomControl.update(`zoom:${a.key}:${b.key}`, Math.max(dist(a.pinchPoint, b.pinchPoint), 50), s.zoom, now);
+      this.manip = null; this.manipTime = now; this.inputStatus = 'Two pinches: zoom'; this.hover = null; return;
+    }
+    this.zoomControl.reset();
+    if (palms.length >= 2) {
+      this.selection.miss(now);
+      const [a, b] = palms, d = dist(a.palm, b.palm), sig = `separate:${a.key}:${b.key}`;
+      if (this.manip && this.manip.sig === sig && now - this.manipTime < 0.25) { s.targetExplode = clamp(this.manip.amount + (d - this.manip.start) / 320, 0, 1); s.open = true; }
+      else this.manip = { sig, start: d, amount: s.targetExplode };
+      this.manipTime = now; this.inputStatus = 'Two open hands: separate'; this.hover = null; return;
+    }
+    if (pinched.length === 1) {
+      this.selection.miss(now);
+      const h = pinched[0], sig = `rotate:${h.key}`, p = h.pinchPoint;
+      if (this.manip && this.manip.sig === sig && now - this.manipTime < 0.25) {
+        const dx = p[0] - this.manip.point[0], dy = p[1] - this.manip.point[1];
+        if (Math.hypot(dx, dy) < 110) { s.yaw += dx * 0.008; s.pitch = clamp(s.pitch + dy * 0.007, -1.35, 1.35); }
+      }
+      this.manip = { sig, point: [...p] }; this.manipTime = now; this.hover = null; this.inputStatus = 'Pinch and drag: rotate'; return;
+    }
+    this.manip = null; this.inputStatus = 'Point and hold: inspect';
+    if (hand.pointing && inWorkspace(...hand.tip)) {
+      const hit = s.pick(...this.cursor), target = hit ? 'surface:' + hit : null;
+      const fire = this.selection.update(target, true, false, now, hand.key, 0.28);
+      this.hover = target; this.hoverProgress = this.selection.progress;
+      if (hit && fire && s.selected !== hit) this.select(hit);
+    } else { this.selection.miss(now); this.hover = null; this.hoverProgress = 0; }
+  }
+
+  // ---------- mouse ----------
+  mouse(type, x, y, wheel = 0) {
+    const now = performance.now() / 1000, s = this.scene;
+    if (!this.handsOn) this.cursor = [x, y];
+    const button = this.buttonAt([x, y]);
+    if (type === 'down') {
+      this.mouseCapture = !!button;
+      if (button) { this.activate(button); return; }
+      if (!inWorkspace(x, y)) return;
+      this.mouseDown = true; this.mouseLast = [x, y];
+      if (this.mode === 'Write') this.pen([x, y], 'mouse', now);
+      else { const hit = s.pick(x, y); if (hit) this.select(hit); }
+    } else if (type === 'move') {
+      this.hover = this.handsOn ? this.hover : button;
+      if (!this.mouseDown || this.mouseCapture) return;
+      if (this.mode === 'Write') { if (inWorkspace(x, y)) this.pen([x, y], 'mouse', now); }
+      else { s.yaw += (x - this.mouseLast[0]) * 0.008; s.pitch = clamp(s.pitch + (y - this.mouseLast[1]) * 0.007, -1.35, 1.35); }
+      this.mouseLast = [x, y];
+    } else if (type === 'up') { this.mouseDown = false; this.mouseCapture = false; this.finishStroke(); }
+    else if (type === 'wheel' && inWorkspace(x, y)) s.zoom = clamp(s.zoom * (wheel < 0 ? 1.1 : 1 / 1.1), 0.55, 2.2);
+  }
+
+  key(k) {
+    const map = { w: 'write', e: 'explore', x: 'cut', o: 'explode', l: 'label', z: 'undo', r: 'reset', s: 'save', n: 'labels', h: 'hands' };
+    if (map[k]) this.activate(map[k]);
+    else if (k >= '1' && k <= '4') this.activate('model:' + (+k - 1));
+  }
+
+  // ---------- drawing ----------
+  labelAnchor(part, shellIndex) {
+    const key = part.id + ':' + this.scene.model.id;
+    if (!this.anchors.has(key)) {
+      const p = part.mesh.positions, n = p.length / 3;
+      let best = [0, 0, 0];
+      if (part.shell) {
+        const a = [100, 130, 60, 155, 30][shellIndex % 5] * Math.PI / 180; let top = -Infinity;
+        for (let i = 0; i < n; i++) { const sc = p[i * 3] * Math.cos(a) + p[i * 3 + 1] * Math.sin(a) - 2 * Math.abs(p[i * 3 + 2]); if (sc > top) { top = sc; best = [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]]; } }
+      } else {
+        // Nearest triangle centre to the middle: always on a real piece, even for scattered parts.
+        const mean = [0, 1, 2].map(k => { let s = 0; for (let i = 0; i < n; i++) s += p[i * 3 + k]; return s / n; });
+        let near = Infinity; const idx = part.mesh.indices;
+        for (let t = 0; t < idx.length; t += 3) {
+          const c = [0, 1, 2].map(k => (p[idx[t] * 3 + k] + p[idx[t + 1] * 3 + k] + p[idx[t + 2] * 3 + k]) / 3);
+          const d2 = (c[0] - mean[0]) ** 2 + (c[1] - mean[1]) ** 2 + (c[2] - mean[2]) ** 2;
+          if (d2 < near) { near = d2; best = c; }
+        }
+      }
+      this.anchors.set(key, best);
+    }
+    return this.anchors.get(key);
+  }
+
+  drawPartLabels(ctx) {
+    const s = this.scene;
+    // Labels would give the answer away during a challenge.
+    if (!this.showLabels || (this.challenge && !this.completed)) return;
+    const [leftX, rightX, top, bottom, gap] = [262, 990, 208, 556, 21];
+    const capacity = Math.floor((bottom - top) / gap) + 1;
+    let items = [], shells = 0;
+    for (const part of s.model.parts) {
+      const anchor = this.labelAnchor(part, shells); if (part.shell) shells++;
+      const [q] = s.project([anchor], part.id);
+      if (!q.ok || !(leftX < q.x && q.x < rightX && 150 < q.y && q.y < 590)) continue;
+      items.push({ part, x: q.x, y: q.y, selected: part.id === s.selected });
+    }
+    items.sort((a, b) => a.x - b.x);
+    const middle = (leftX + rightX) / 2;
+    const left = items.filter(i => i.x < middle), right = items.filter(i => i.x >= middle);
+    while (left.length > capacity) right.unshift(left.pop());
+    while (right.length > capacity) left.push(right.shift());
+    ctx.font = '12px system-ui, sans-serif'; ctx.textBaseline = 'alphabetic';
+    for (const [side, group] of [['left', left], ['right', right]]) {
+      group.sort((a, b) => a.y - b.y);
+      const slots = group.map(i => clamp(i.y, top, bottom));
+      for (let k = 1; k < slots.length; k++) slots[k] = Math.max(slots[k], slots[k - 1] + gap);
+      if (slots.length && slots.at(-1) > bottom) { slots[slots.length - 1] = bottom; for (let k = slots.length - 2; k >= 0; k--) slots[k] = Math.min(slots[k], slots[k + 1] - gap); }
+      group.forEach((item, k) => {
+        const ly = Math.round(slots[k]), name = item.part.name, tw = ctx.measureText(name).width;
+        const bx = side === 'left' ? leftX : rightX - tw - 12, edge = side === 'left' ? bx + tw + 12 : bx, elbow = side === 'left' ? edge + 14 : edge - 14;
+        ctx.strokeStyle = item.selected ? MINT : '#708078'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(item.x, item.y); ctx.lineTo(elbow, ly - 5); ctx.lineTo(edge, ly - 5); ctx.stroke();
+        ctx.fillStyle = BG; ctx.beginPath(); ctx.arc(item.x, item.y, 4, 0, 7); ctx.fill();
+        ctx.fillStyle = rgb(item.part.color); ctx.beginPath(); ctx.arc(item.x, item.y, 3, 0, 7); ctx.fill();
+        ctx.fillStyle = PANEL; ctx.fillRect(bx, ly - 16, tw + 12, 21);
+        ctx.strokeStyle = item.selected ? MINT : EDGE; ctx.strokeRect(bx + .5, ly - 15.5, tw + 11, 20);
+        ctx.fillStyle = item.selected ? MINT : TEXT; ctx.fillText(name, bx + 6, ly);
+      });
+    }
+  }
+
+  drawNotes(ctx) {
+    const s = this.scene;
+    const notes = [...this.annotations, ...(this.stroke ? [{ ...this.stroke, kind: 'ink' }] : [])];
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const note of notes) {
+      if (!s.part(note.part) || !note.points.length) continue;
+      const pts = s.project(note.points, note.part);
+      if (!pts.every(p => p.ok)) continue;
+      if (note.kind === 'ink' && pts.length > 1) {
+        for (const [color, width] of [['#2c4435', 7], [MINT, 3]]) {
+          ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath();
+          pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.stroke();
+        }
+      } else if (note.kind === 'label') {
+        const { x, y } = pts[0], tx = clamp(x + 38, 265, 815), ty = clamp(y - 38, 165, 570), name = s.part(note.part).name;
+        ctx.strokeStyle = MINT; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(tx, ty); ctx.stroke();
+        ctx.font = '14px system-ui, sans-serif'; const w = ctx.measureText(name).width + 20;
+        ctx.fillStyle = PANEL; ctx.fillRect(tx - 5, ty - 20, w, 29); ctx.fillStyle = MINT; ctx.fillText(name, tx + 3, ty);
+      }
+    }
+    if (s.selected) {
+      const [p] = s.project([[0, 0, 0]], s.selected);
+      if (p?.ok && inWorkspace(p.x, p.y)) { ctx.strokeStyle = MINT; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(p.x, p.y, 6, 0, 7); ctx.stroke(); }
+    }
+  }
+
+  drawCursor(ctx) {
+    ctx.clearRect(0, 0, W, H);
+    if (!this.cursor) return;
+    const [x, y] = this.cursor;
+    if (!this.handsOn) return; // the normal mouse pointer is enough
+    ctx.strokeStyle = MINT; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.stroke();
+    ctx.fillStyle = TEXT; ctx.beginPath(); ctx.arc(x, y, 2, 0, 7); ctx.fill();
+    if (this.hover && this.hoverProgress > 0) {
+      ctx.strokeStyle = GOLD; ctx.beginPath(); ctx.arc(x, y, 17, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * this.hoverProgress); ctx.stroke();
+    }
+  }
+
+  frame(dt, now, overlay, cursorCtx) {
+    const s = this.scene, d = this.dom;
+    s.tick(dt); s.render();
+    overlay.clearRect(0, 0, W, H);
+    overlay.save(); overlay.beginPath(); overlay.rect(253, 144, 745, 452); overlay.clip();
+    this.drawPartLabels(overlay); this.drawNotes(overlay);
+    overlay.restore();
+    this.drawCursor(cursorCtx);
+    // Buttons: active state, hover and the hold-progress bar.
+    for (const b of this.buttons) {
+      const active = b.id === `model:${s.index}` || b.id === `part:${s.selected}` || b.id === this.mode.toLowerCase()
+        || (b.id === 'cut' && s.open) || (b.id === 'explode' && s.targetExplode > 0.5) || (b.id === 'labels' && this.showLabels) || (b.id === 'hands' && this.handsOn);
+      b.el.classList.toggle('active', active); b.el.classList.toggle('hover', b.id === this.hover);
+      b.bar.style.width = b.id === this.hover && this.handsOn ? `${this.hoverProgress * 100}%` : '0';
+      if (b.part) b.span.textContent = this.challenge && !this.completed && s.selected !== b.part.id ? `Structure ${s.model.parts.indexOf(b.part) + 1}` : b.part.name;
+    }
+    d.mode.textContent = `01 / ${this.mode.toUpperCase()}`;
+    d.modelName.textContent = s.model.name.toUpperCase(); d.subtitle.textContent = s.model.subtitle;
+    const part = s.selected && s.part(s.selected);
+    const key = `${s.model.id}|${s.selected}|${this.annotations.length}`;
+    if (key === this.inspectorKey) { d.message.textContent = this.message; d.status.textContent = this.inputStatus; this.drawChallenge(); return; }
+    this.inspectorKey = key; d.inspector.innerHTML = '';
+    if (part) {
+      const count = this.annotations.filter(n => n.part === part.id).length;
+      d.inspector.append(el('h2', part.name), el('p', part.description), el('p', `${count} attached note${count === 1 ? '' : 's'}`, 'mint'),
+        el('p', 'Choose Write, then draw in the central workspace. Notes follow this part.', 'muted'));
+    } else d.inspector.append(el('h2', 'Reach into the model.'), el('p', 'Point and hold on a visible structure, or select a name in the list.', 'muted'),
+      el('p', 'Cutaway reveals the inside. Separate spreads the parts apart.', 'muted'));
+    d.message.textContent = this.message; d.status.textContent = this.inputStatus;
+    this.drawChallenge();
+  }
+
+  drawChallenge() {
+    const d = this.dom; d.challenge.hidden = !this.challenge;
+    const text = this.challenge ? `${this.completed ? 'CORRECT' : 'FIND IT'}|${this.scene.model.question}` : '';
+    if (text === this.challengeText) return;
+    this.challengeText = text; d.challenge.replaceChildren();
+    if (this.challenge) d.challenge.append(el('b', this.completed ? 'CORRECT' : 'FIND IT'), el('span', this.scene.model.question));
+  }
+}
+
+function el(tag, text, cls) { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; }
