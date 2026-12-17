@@ -112,7 +112,7 @@ function drawSkeleton(result, hands = []) {
   skeleton.strokeRect(REACH_X[0] * w, REACH_Y[0] * ht, (REACH_X[1] - REACH_X[0]) * w, (REACH_Y[1] - REACH_Y[0]) * ht);
   skeleton.setLineDash([]);
   (result.landmarks || []).forEach((hand, i) => {
-    const h = hands[i], color = h?.pinch ? '#f6ca6c' : h?.pointing ? '#8febae' : '#e9ede7';
+    const h = hands[i], color = h?.pinch ? '#f6ca6c' : h?.pointing ? '#6D50FC' : '#e9ede7';
     // The preview is mirrored, so mirror the points too.
     const pts = hand.map(p => [(1 - p.x) * w, p.y * ht]);
     skeleton.strokeStyle = color; skeleton.lineWidth = 2.5; skeleton.beginPath();

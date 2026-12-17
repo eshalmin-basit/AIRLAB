@@ -71,10 +71,10 @@ export class LibraryAirLab extends AirLab {
     const f = this.swipeFlash; if (!f || now > f.until) return;
     const a = Math.min(1, (f.until - now) / 0.35), x = f.dir === 'left' ? 150 : 1130, y = 360, s = f.dir === 'left' ? -1 : 1;
     ctx.save(); ctx.globalAlpha = 0.85 * a;
-    ctx.fillStyle = 'rgba(17,22,26,0.85)'; ctx.beginPath(); ctx.arc(x, y, 62, 0, 7); ctx.fill();
-    ctx.strokeStyle = f.ok ? '#8febae' : '#96a29e'; ctx.lineWidth = 9; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.beginPath(); ctx.arc(x, y, 62, 0, 7); ctx.fill();
+    ctx.strokeStyle = f.ok ? '#6D50FC' : '#a0a5bd'; ctx.lineWidth = 9; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     ctx.beginPath(); ctx.moveTo(x - 28 * s, y); ctx.lineTo(x + 26 * s, y); ctx.moveTo(x + 4 * s, y - 24); ctx.lineTo(x + 28 * s, y); ctx.lineTo(x + 4 * s, y + 24); ctx.stroke();
-    ctx.fillStyle = '#e9ede7'; ctx.font = '14px "Didact Gothic", system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillStyle = '#2f3350'; ctx.font = '14px "Didact Gothic", system-ui, sans-serif'; ctx.textAlign = 'center';
     ctx.fillText(f.ok ? (s < 0 ? 'Back' : 'Forward') : 'No page', x, y + 88);
     ctx.restore();
   }

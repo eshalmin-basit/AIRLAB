@@ -80,33 +80,3 @@ class SmoothZoom:
         # A bounded change prevents one noisy frame from snapping to a limit.
         step=float(np.clip(math.log(target/zoom)*(1-math.exp(-dt*14)),-dt*2.5,dt*2.5))
         return float(np.clip(zoom*math.exp(step),.55,2.2))
-
-
-class SwipeDetector:
-    """A quick sideways sweep of one open hand: 'left' or 'right' (same rules as the web app).
-
-    Needs a big, fast, mostly horizontal move without pinching or pointing, measured from the
-    farthest point the hand reached in the last 0.45 s. The hand swinging back is ignored.
-    """
-    def __init__(self,distance=320,window=.45,cooldown=.9,settle=1.4):
-        self.distance,self.window,self.cooldown,self.settle=distance,window,cooldown,settle
-        self.samples=[];self.key=None;self.until=-10.;self.blocked=None;self.blocked_until=-10.
-
-    def reset(self):self.samples=[]
-
-    def update(self,hands,now,enabled=True):
-        if not enabled or len(hands)!=1:self.samples=[];return None
-        h=hands[0]
-        if h.pinch or h.pointing or h.key!=self.key or now<self.until:self.samples=[];self.key=h.key;return None
-        x,y=float(h.palm[0]),float(h.palm[1])
-        self.samples.append((now,x,y,h.gesture=='Open_Palm'))
-        self.samples=[s for s in self.samples if now-s[0]<=self.window]
-        right=max(self.samples,key=lambda s:s[1]);left=min(self.samples,key=lambda s:s[1])
-        start=right if right[1]-x>=x-left[1] else left
-        dx,dy=x-start[1],y-start[2]
-        if abs(dx)<self.distance or abs(dy)>abs(dx)*.6 or not any(s[3] for s in self.samples):return None
-        direction='left' if dx<0 else 'right'
-        self.samples=[]
-        if direction==self.blocked and now<self.blocked_until:return None
-        self.until=now+self.cooldown;self.blocked='right' if direction=='left' else 'left';self.blocked_until=now+self.settle
-        return direction

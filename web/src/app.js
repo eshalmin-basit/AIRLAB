@@ -4,7 +4,7 @@ import { W, H } from './scene.js';
 import { TutorPanel } from './tutor.js';
 import { OneEuro, GesturePointer, DwellSelection, SmoothZoom, stickyHit, smoothInk } from './tracking.js';
 
-const MINT = '#8febae', GOLD = '#f6ca6c', TEXT = '#e9ede7', MUTED = '#96a29e', PANEL = '#1a2126', EDGE = '#2d3a41', BG = '#11161a';
+const MINT = '#6D50FC', GOLD = '#00b8d4', TEXT = '#2f3350', MUTED = '#767c98', PANEL = 'rgba(255,255,255,0.92)', EDGE = '#d9dbf0', BG = '#ffffff';
 const NOTES_KEY = 'airlab-notes';
 const inWorkspace = (x, y) => 252 < x && x < 997 && 145 < y && y < 595;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -334,7 +334,7 @@ export class AirLab {
       group.forEach((item, k) => {
         const ly = Math.round(slots[k]), name = item.part.name, tw = ctx.measureText(name).width;
         const bx = side === 'left' ? leftX : rightX - tw - 12, edge = side === 'left' ? bx + tw + 12 : bx, elbow = side === 'left' ? edge + 14 : edge - 14;
-        ctx.strokeStyle = item.selected ? MINT : '#708078'; ctx.lineWidth = 1;
+        ctx.strokeStyle = item.selected ? MINT : '#a3a8c6'; ctx.lineWidth = 1;
         ctx.beginPath(); ctx.moveTo(item.x, item.y); ctx.lineTo(elbow, ly - 5); ctx.lineTo(edge, ly - 5); ctx.stroke();
         ctx.fillStyle = BG; ctx.beginPath(); ctx.arc(item.x, item.y, 4, 0, 7); ctx.fill();
         ctx.fillStyle = rgb(item.part.color); ctx.beginPath(); ctx.arc(item.x, item.y, 3, 0, 7); ctx.fill();
@@ -354,7 +354,7 @@ export class AirLab {
       const pts = s.project(note.points, note.part);
       if (!pts.every(p => p.ok)) continue;
       if (note.kind === 'ink' && pts.length > 1) {
-        for (const [color, width] of [['#2c4435', 7], [MINT, 3]]) {
+        for (const [color, width] of [['rgba(255,255,255,0.9)', 7], [MINT, 3]]) {
           ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath();
           pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.stroke();
         }

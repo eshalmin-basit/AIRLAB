@@ -27,26 +27,6 @@ class LibraryTests(unittest.TestCase):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup);self.root=Path(self.tmp.name)
         self.catalogue=Catalogue(self.root/'cache');self.scene=Scene(build_models());self.app=LibraryAirLab(self.scene,None,self.root/'notes.json',self.catalogue);self.addCleanup(self.app.close)
 
-    def test_swipe_left_goes_back_and_right_goes_forward(self):
-        from airlab_tracking import Hand
-        def hand(x,**kw):
-            p=np.array([x,380.]);v=dict(pinch=False,pointing=False,gesture='Open_Palm');v.update(kw)
-            return Hand('Right',p,p,p,40.,v['pinch'],v['pointing'],False,v['gesture'],p)
-        def sweep(a,b,t0,seconds=.3,**kw):
-            for i in range(11):self.app.update([hand(a+(b-a)*i/10,**kw)],t0+seconds*i/10)
-            self.app.track_page(t0+seconds+.5)
-        app=self.app;app.track_page(0.)
-        app.library_action('cat:human');app.track_page(.1)
-        app.library_action('lib:close');app.track_page(.2)   # back in the plant cell model
-        keys=[p['key'] for p in app.pages];self.assertEqual(len(keys),3)
-        sweep(900,400,1.,seconds=1.5);self.assertEqual(app.page_index,2)          # slow: ignored
-        sweep(900,400,4.,pointing=True,gesture=None);self.assertEqual(app.page_index,2)  # pointing: ignored
-        sweep(900,400,6.);self.assertEqual(app.current_page()['key'],keys[1])     # swipe left: back
-        sweep(400,900,6.9);self.assertEqual(app.current_page()['key'],keys[1])    # swinging back: ignored
-        sweep(400,900,10.);self.assertEqual(app.current_page()['key'],keys[2])    # swipe right: forward
-        sweep(400,900,13.);self.assertEqual(app.page_index,2);self.assertIn('Nothing to go forward',app.message)
-        app.handle_key(ord('['));app.track_page(20.);self.assertEqual(app.current_page()['key'],keys[1])
-
     def test_categories_and_real_seed_metadata(self):
         self.assertEqual([c[1] for c in CATEGORIES],['Plants','Human Body','Animals','Environment','Chemistry','Physics & Space'])
         items=self.catalogue.seed['items'];self.assertGreater(len(items),75)
