@@ -1,7 +1,8 @@
 // Entry point: scale the 1280 x 720 stage to the window, wire input, and run the frame loop.
 import { Scene, W, H } from './scene.js';
 import { buildModels } from './models.js';
-import { AirLab } from './app.js';
+import { LibraryAirLab } from './libraryui.js';
+import { Catalogue } from './library.js';
 import { Hands, startHands, HAND_EDGES } from './tracking.js';
 
 const $ = id => document.getElementById(id);
@@ -16,10 +17,14 @@ let scene;
 try { scene = new Scene($('gl'), buildModels()); }
 catch (e) { document.body.innerHTML = '<p style="padding:24px;font:16px system-ui;color:#eee">AirLab needs WebGL. Update your browser or graphics driver, or try Chrome or Edge.</p>'; throw e; }
 
-const app = new AirLab(scene, {
+const catalogue = new Catalogue();
+await catalogue.init();
+const app = new LibraryAirLab(scene, {
   buttons: $('buttons'), inspector: $('inspector'), challenge: $('challenge'), message: $('message'), status: $('status'),
   mode: $('mode'), modelName: $('model-name'), subtitle: $('subtitle'), onHands: () => toggleHands(),
-});
+  wsTitle: $('ws-title'), disclaimer: $('disclaimer'), attribution: $('attribution'),
+  library: $('library'), libButtons: $('lib-buttons'), libDetail: $('lib-detail'), libCount: $('lib-count'), libMessage: $('lib-message'), libSearch: $('lib-search'),
+}, catalogue);
 // Make the left panel's own title sit under the header text, like the Python layout.
 const overlay = $('overlay').getContext('2d'), cursorCtx = $('cursor').getContext('2d'), skeleton = $('skeleton').getContext('2d');
 
@@ -38,11 +43,18 @@ addEventListener('resize', fit); fit();
 
 // ---- mouse and keyboard ----
 const stagePoint = e => { const r = stage.getBoundingClientRect(); return [(e.clientX - r.left) / scale, (e.clientY - r.top) / scale]; };
-stage.addEventListener('pointerdown', e => { stage.setPointerCapture(e.pointerId); app.mouse('down', ...stagePoint(e)); });
+stage.addEventListener('pointerdown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  stage.setPointerCapture(e.pointerId); app.mouse('down', ...stagePoint(e));
+});
 stage.addEventListener('pointermove', e => app.mouse('move', ...stagePoint(e)));
 stage.addEventListener('pointerup', e => app.mouse('up', ...stagePoint(e)));
 stage.addEventListener('wheel', e => { e.preventDefault(); app.mouse('wheel', ...stagePoint(e), e.deltaY); }, { passive: false });
-addEventListener('keydown', e => { if (!e.ctrlKey && !e.metaKey && !e.altKey) app.key(e.key.toLowerCase()); });
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === '/') e.preventDefault();
+  app.key(e.key.toLowerCase());
+});
 addEventListener('pagehide', () => app.finishStroke());
 
 // ---- hands ----
@@ -55,9 +67,9 @@ async function toggleHands() {
     stream?.getTracks().forEach(t => t.stop()); recognizer?.close(); recognizer = stream = null;
     app.handsOn = false; app.cursor = null; app.update([], performance.now() / 1000);
     app.inputStatus = 'Mouse: drag to rotate, scroll to zoom'; $('camera').classList.remove('live');
-    skeleton.clearRect(0, 0, 221, 124); app.message = 'Camera off. Mouse control only.'; app.rebuildButtons(); return;
+    skeleton.clearRect(0, 0, 221, 124); app.message = 'Camera off. Mouse control only.'; app.rebuildButtons(); app.renderLibrary(); return;
   }
-  app.handsLoading = true; app.message = 'Starting the camera and loading hand tracking (about 8 MB the first time)…'; app.rebuildButtons();
+  app.handsLoading = true; app.message = 'Starting the camera and loading hand tracking (about 8 MB the first time)…'; app.rebuildButtons(); app.renderLibrary();
   try {
     ({ recognizer, stream } = await startHands(video));
     app.handsOn = true; $('camera').classList.add('live');
@@ -65,7 +77,7 @@ async function toggleHands() {
   } catch (e) {
     stream?.getTracks().forEach(t => t.stop()); stream = null;
     app.message = e.message || 'Hand tracking could not start.'; toast(app.message);
-  } finally { app.handsLoading = false; app.rebuildButtons(); }
+  } finally { app.handsLoading = false; app.rebuildButtons(); app.renderLibrary(); }
 }
 
 function drawSkeleton(result) {
@@ -101,6 +113,10 @@ function loop(t) {
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
+
+// Like the desktop app, AirLab starts with hand control. The browser asks for the camera first;
+// if it is refused, the mouse still works and "Use hands" tries again.
+toggleHands();
 
 // Expose for debugging in the console.
 window.__airlab = { app, scene };

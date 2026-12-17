@@ -1,6 +1,7 @@
 // 3D scene: rendering, rotation/zoom/separate, cutaway, picking and projection.
 // Ported from airlab_scene.py. Logical screen is 1280 x 720, like the Python app.
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 export const W = 1280, H = 720;
 
@@ -38,6 +39,10 @@ export class Scene {
     this.camera.setViewOffset(W, H, 640 - 610, 360 - 368, W, H);
     this.three = new THREE.Scene();
     this.group = new THREE.Group(); this.three.add(this.group);
+    // Lights for imported models (the built-in models use their own shader lighting).
+    this.three.add(new THREE.HemisphereLight(0xffffff, 0x334044, 1.6));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.8); sun.position.set(-2, 4, 6); this.three.add(sun);
+    this.three.environment = new THREE.PMREMGenerator(this.renderer).fromScene(new RoomEnvironment(), 0.04).texture;
     this.raycaster = new THREE.Raycaster();
     this.meshes = new Map(); // part id -> THREE.Mesh for the current model
     this.selected = null; this.open = true;
@@ -50,9 +55,18 @@ export class Scene {
 
   switch(index) {
     this.index = index; this.selected = null;
-    for (const m of this.meshes.values()) { this.group.remove(m); m.geometry.dispose(); m.material.dispose(); }
+    for (const m of this.meshes.values()) {
+      this.group.remove(m);
+      // Imported objects belong to their model and are reused; built-in meshes are rebuilt each time.
+      if (!m.userData.part.object) { m.geometry.dispose(); m.material.dispose(); }
+    }
     this.meshes.clear();
     for (const part of this.model.parts) {
+      if (part.object) {
+        part.object.userData.part = part;
+        part.object.traverse(o => { for (const m of [].concat(o.material || [])) if (m.emissive && !m.userData.baseEmissive) m.userData.baseEmissive = m.emissive.clone(); });
+        this.group.add(part.object); this.meshes.set(part.id, part.object); continue;
+      }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(part.mesh.positions, 3));
       g.setAttribute('normal', new THREE.BufferAttribute(part.mesh.normals, 3));
@@ -82,6 +96,14 @@ export class Scene {
     for (const [id, mesh] of this.meshes) {
       const p = mesh.userData.part;
       mesh.position.set(...p.center.map((c, k) => c + p.spread[k] * this.explode));
+      if (p.object) {
+        const on = id === this.selected;
+        if (mesh.userData.lit !== on) {
+          mesh.userData.lit = on;
+          mesh.traverse(o => { for (const m of [].concat(o.material || [])) if (m.emissive) m.emissive.copy(on ? new THREE.Color(.10, .30, .18) : m.userData.baseEmissive); });
+        }
+        continue;
+      }
       mesh.material.uniforms.cutaway.value = p.shell && this.open;
       mesh.material.uniforms.selected.value = id === this.selected;
     }
@@ -101,9 +123,11 @@ export class Scene {
   pick(x, y) {
     this.updateMatrices();
     this.raycaster.setFromCamera(this.ndc(x, y), this.camera);
-    for (const hit of this.raycaster.intersectObjects([...this.meshes.values()], false)) {
-      const part = hit.object.userData.part;
-      if (part.shell && this.open && hit.object.worldToLocal(hit.point.clone()).z > 0) continue;
+    for (const hit of this.raycaster.intersectObjects([...this.meshes.values()], true)) {
+      let o = hit.object; while (o && !o.userData.part) o = o.parent;
+      if (!o) continue;
+      const part = o.userData.part;
+      if (part.shell && this.open && o.worldToLocal(hit.point.clone()).z > 0) continue;
       return part.id;
     }
     return null;

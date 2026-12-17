@@ -7,7 +7,10 @@
   <meta name="description" content="A 3D science lab you control with your hands through the webcam. Hand tracking runs in your browser; no video is uploaded.">
   <link rel="stylesheet" href="styles.css">
   <script type="importmap">
-    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+    { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    } }
   </script>
 </head>
 <body>
@@ -19,7 +22,7 @@
     <header>
       <h1>AIRLAB</h1><span class="tag">SCIENCE, WITH YOUR HANDS</span>
       <span id="mode" class="corner">01 / EXPLORE</span><span class="corner second">REAL 3D / IN YOUR BROWSER</span>
-      <span class="small library">MODEL LIBRARY</span><span class="small count">4 interactive studies</span>
+      <span id="ws-title"></span><span id="ws-hint">B: library  /  N: labels  /  A: auto rotate  /  wheel over structures: scroll</span>
     </header>
 
     <section class="panel left"><h3>STRUCTURES</h3></section>
@@ -30,7 +33,8 @@
     </section>
 
     <div id="model-name" class="model-name"></div><div id="subtitle" class="subtitle"></div>
-    <div class="disclaimer">SIMPLIFIED TEACHING MODEL / NOT TO SCALE</div>
+    <div id="attribution" hidden></div>
+    <div id="disclaimer" class="disclaimer">SIMPLIFIED TEACHING MODEL / NOT TO SCALE</div>
     <div id="challenge" hidden></div>
     <div id="buttons"></div>
 
@@ -39,6 +43,17 @@
       <p class="legend">🤏 Rotate &nbsp; 🤏🤏 Zoom &nbsp; ☝️ Inspect / write &nbsp; 🖐️🖐️ Separate &nbsp; · &nbsp; Mouse: drag, scroll, click &nbsp; · &nbsp; Keys: 1–4 W E X O L Z R N H</p>
       <p id="status"></p>
     </footer>
+
+    <section id="library" hidden>
+      <h1>AIRLAB</h1><span class="tag">SCIENCE MODEL LIBRARY</span>
+      <span class="subjects">SUBJECTS</span>
+      <div id="lib-detail"></div>
+      <div id="lib-buttons"></div>
+      <input id="lib-search" type="search" maxlength="100" placeholder="Type a topic, then press Enter" hidden>
+      <p id="lib-count"></p>
+      <p id="lib-message"></p>
+      <p class="lib-hints">☝️ Point + hold: choose &nbsp; 🤏 Pinch + drag the list: scroll &nbsp; · &nbsp; Mouse: click, wheel &nbsp; · &nbsp; Keys: B library, / search, J/K scroll, Esc back</p>
+    </section>
 
     <canvas id="cursor"></canvas>
   </div>

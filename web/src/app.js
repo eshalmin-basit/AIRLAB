@@ -30,6 +30,24 @@ export class AirLab {
 
   // ---------- buttons ----------
   rebuildButtons() {
+    const b = this.buttonList();
+    this.buttons = b; this.renderButtons(this.dom.buttons, b);
+  }
+
+  renderButtons(layer, b) {
+    layer.replaceChildren();
+    for (const btn of b) {
+      const el = document.createElement('div'); el.className = 'btn' + (btn.part ? ' part' : '') + (btn.cls ? ' ' + btn.cls : '');
+      Object.assign(el.style, { left: btn.box[0] + 'px', top: btn.box[1] + 'px', width: btn.box[2] + 'px', height: btn.box[3] + 'px' });
+      if (btn.part) { const dot = document.createElement('i'); dot.style.background = rgb(btn.part.color); el.append(dot); }
+      if (btn.render) btn.render(el);
+      const span = document.createElement('span'); span.textContent = btn.label; el.append(span);
+      const bar = document.createElement('b'); el.append(bar);
+      btn.el = el; btn.span = span; btn.bar = bar; layer.append(el);
+    }
+  }
+
+  buttonList() {
     const b = [], s = this.scene;
     s.models.forEach((m, i) => b.push({ id: `model:${i}`, box: [267 + i * 178, 83, 165, 47], label: m.name }));
     s.model.parts.forEach((p, i) => b.push({ id: `part:${p.id}`, box: [35, 193 + i * 31, 203, 27], label: p.name, part: p }));
@@ -39,16 +57,7 @@ export class AirLab {
     b.push({ id: 'zoom', box: [565, 25, 210, 42], label: 'Finger zoom' });
     b.push({ id: 'hands', box: [790, 25, 210, 42], label: this.handsLoading ? 'Starting camera…' : this.handsOn ? 'Hands: on' : 'Use hands' });
     b.push({ id: 'labels', box: [1010, 83, 230, 40], label: this.showLabels ? 'Labels: on' : 'Labels: off' });
-    this.buttons = b;
-    const layer = this.dom.buttons; layer.replaceChildren();
-    for (const btn of b) {
-      const el = document.createElement('div'); el.className = 'btn' + (btn.part ? ' part' : '');
-      Object.assign(el.style, { left: btn.box[0] + 'px', top: btn.box[1] + 'px', width: btn.box[2] + 'px', height: btn.box[3] + 'px' });
-      if (btn.part) { const dot = document.createElement('i'); dot.style.background = rgb(btn.part.color); el.append(dot); }
-      const span = document.createElement('span'); span.textContent = btn.label; el.append(span);
-      const bar = document.createElement('b'); el.append(bar);
-      btn.el = el; btn.span = span; btn.bar = bar; layer.append(el);
-    }
+    return b;
   }
 
   buttonAt(p) { return p ? this.buttons.find(b => b.box[0] <= p[0] && p[0] <= b.box[0] + b.box[2] && b.box[1] <= p[1] && p[1] <= b.box[1] + b.box[3])?.id ?? null : null; }
@@ -95,12 +104,15 @@ export class AirLab {
     try {
       const data = JSON.parse(localStorage.getItem(NOTES_KEY) || 'null');
       if (data?.format !== 'airlab-notes' || data.version !== 1) return clean;
-      for (const m of this.scene.models) {
-        const known = new Set(m.parts.map(p => p.id));
-        for (const n of (data.models?.[m.id] || []).slice(0, 500)) {
-          const ok = (n.kind === 'ink' || n.kind === 'label') && known.has(n.part) && Array.isArray(n.points) && n.points.length >= 1 && n.points.length <= 1800
+      const builtin = new Map(this.scene.models.map(m => [m.id, new Set(m.parts.map(p => p.id))]));
+      for (const [id, notes] of Object.entries(data.models || {}).slice(0, 300)) {
+        if (!Array.isArray(notes) || id.length > 200) continue;
+        const known = builtin.get(id);
+        clean[id] ??= [];
+        for (const n of notes.slice(0, 500)) {
+          const ok = (n.kind === 'ink' || n.kind === 'label') && typeof n.part === 'string' && (!known || known.has(n.part)) && Array.isArray(n.points) && n.points.length >= 1 && n.points.length <= 1800
             && n.points.every(p => Array.isArray(p) && p.length === 3 && p.every(v => Number.isFinite(v) && Math.abs(v) <= 30));
-          if (ok) clean[m.id].push({ kind: n.kind, part: n.part, points: n.points });
+          if (ok) clean[id].push({ kind: n.kind, part: n.part, points: n.points });
         }
       }
     } catch { /* unreadable notes: start fresh, never crash */ }
@@ -252,7 +264,7 @@ export class AirLab {
 
   // ---------- drawing ----------
   labelAnchor(part, shellIndex) {
-    const key = part.id + ':' + this.scene.model.id;
+    const key = part.id + '|' + this.scene.model.id;
     if (!this.anchors.has(key)) {
       const p = part.mesh.positions, n = p.length / 3;
       let best = [0, 0, 0];
@@ -269,7 +281,11 @@ export class AirLab {
           if (d2 < near) { near = d2; best = c; }
         }
       }
-      this.anchors.set(key, best);
+      let size = 0;
+      for (let k = 0; k < 3; k++) { let lo = Infinity, hi = -Infinity; for (let i = k; i < p.length; i += 3) { lo = Math.min(lo, p[i]); hi = Math.max(hi, p[i]); } if (hi > lo) size = Math.max(size, hi - lo); }
+      if (part.object && !part.mesh.indices.length) size = 1;
+      this.anchors.set(key, { point: best, size });
+      if (this.anchors.size > 800) this.anchors.clear();
     }
     return this.anchors.get(key);
   }
@@ -283,10 +299,11 @@ export class AirLab {
     let items = [], shells = 0;
     for (const part of s.model.parts) {
       const anchor = this.labelAnchor(part, shells); if (part.shell) shells++;
-      const [q] = s.project([anchor], part.id);
+      const [q] = s.project([anchor.point], part.id);
       if (!q.ok || !(leftX < q.x && q.x < rightX && 150 < q.y && q.y < 590)) continue;
-      items.push({ part, x: q.x, y: q.y, selected: part.id === s.selected });
+      items.push({ part, x: q.x, y: q.y, size: anchor.size, selected: part.id === s.selected });
     }
+    if (items.length > 2 * capacity) items = items.sort((a, b) => (b.selected - a.selected) || (b.size - a.size)).slice(0, 2 * capacity);
     items.sort((a, b) => a.x - b.x);
     const middle = (leftX + rightX) / 2;
     const left = items.filter(i => i.x < middle), right = items.filter(i => i.x >= middle);
@@ -364,6 +381,9 @@ export class AirLab {
         || (b.id === 'cut' && s.open) || (b.id === 'explode' && s.targetExplode > 0.5) || (b.id === 'labels' && this.showLabels) || (b.id === 'hands' && this.handsOn);
       b.el.classList.toggle('active', active); b.el.classList.toggle('hover', b.id === this.hover);
       b.bar.style.width = b.id === this.hover && this.handsOn ? `${this.hoverProgress * 100}%` : '0';
+      if (s.model.imported && (b.id === 'cut' || (b.id === 'explode' && s.model.parts.length === 1))) {
+        b.el.classList.add('disabled'); b.el.classList.remove('active'); b.span.textContent = b.id === 'cut' ? 'No cutaway' : 'One mesh';
+      }
       if (b.part) b.span.textContent = this.challenge && !this.completed && s.selected !== b.part.id ? `Structure ${s.model.parts.indexOf(b.part) + 1}` : b.part.name;
     }
     d.mode.textContent = `01 / ${this.mode.toUpperCase()}`;
@@ -377,7 +397,7 @@ export class AirLab {
       d.inspector.append(el('h2', part.name), el('p', part.description), el('p', `${count} attached note${count === 1 ? '' : 's'}`, 'mint'),
         el('p', 'Choose Write, then draw in the central workspace. Notes follow this part.', 'muted'));
     } else d.inspector.append(el('h2', 'Reach into the model.'), el('p', 'Point and hold on a visible structure, or select a name in the list.', 'muted'),
-      el('p', 'Cutaway reveals the inside. Separate spreads the parts apart.', 'muted'));
+      el('p', s.model.imported ? 'Mesh parts depend on the source. Missing internal anatomy cannot be revealed.' : 'Cutaway reveals the inside. Separate spreads the parts apart.', 'muted'));
     d.message.textContent = this.message; d.status.textContent = this.inputStatus;
     this.drawChallenge();
   }

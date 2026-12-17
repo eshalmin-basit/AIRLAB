@@ -6,7 +6,7 @@ It ships with four teaching models (plant cell, animal cell, human heart, human 
 
 Everything runs on your own computer. Hand tracking happens locally and no video is uploaded. The output can go to a virtual camera, so you can teach with it live in Discord or Zoom.
 
-**Try it in your browser:** [airlab-iota.vercel.app](https://airlab-iota.vercel.app). No install. It has the four built-in models with labels, cutaway, separate, notes and hand control through your webcam. The online model library, virtual camera and AI tutor are only in the desktop app.
+**Try it in your browser:** [airlab-iota.vercel.app](https://airlab-iota.vercel.app). No install: the whole model library and hand control through your webcam, like the desktop app. Only the virtual camera and the AI tutor need the desktop app.
 
 **Teaching this?** The `learn/` folder has a 12-step course, with a full lesson for every step, in which students rebuild AirLab from scratch with a coding agent, learning each idea first. Start with [learn/README.md](learn/README.md).
 
@@ -116,23 +116,37 @@ Use `--ai-model <name>` to choose another installed model, or `--no-ai` to turn 
 
 ## The web version
 
-The `web/` folder is a browser version of AirLab, hosted on Vercel at [airlab-iota.vercel.app](https://airlab-iota.vercel.app). It is a static site with no build step: Three.js draws the models and MediaPipe tracks your hands in the browser, both loaded from a CDN. Hand tracking runs on your device and no video is uploaded. Notes are saved in the browser.
+The `web/` folder is AirLab in the browser, hosted on Vercel at [airlab-iota.vercel.app](https://airlab-iota.vercel.app). It opens on the same model library as the desktop app (all 119 catalogue entries, plus online search of Sketchfab and the Smithsonian) and starts hand control straight away; the browser asks for the camera first. Hand tracking runs on your device and no video is uploaded. Downloaded models and notes are saved in the browser.
 
 | File | What it does |
 | --- | --- |
-| `web/src/models.js` | The four models, ported from `airlab_models.py` (same meshes, part for part) |
+| `web/src/models.js` | The four built-in models, ported from `airlab_models.py` (same meshes, part for part) |
 | `web/src/scene.js` | Rendering with the same shader, cutaway, picking and projection |
 | `web/src/tracking.js` | Camera, MediaPipe, reach box, OneEuro filter, pointer and dwell selection |
-| `web/src/app.js` | Buttons, part labels, notes and gesture handling |
+| `web/src/app.js` | Buttons, part labels, notes and gesture handling in the workspace |
+| `web/src/library.js` | Catalogue, online search, downloads (cached in the browser) and glTF import |
+| `web/src/libraryui.js` | The library screen and its gestures, ported from `airlab_library_ui.py` |
+| `web/api/download.js` | Server function that swaps a Sketchfab model id for a short-lived download link |
 | `web/src/main.js` | Fits the 1280 x 720 stage to the window and runs the frame loop |
 
-Run it locally with any static server, then open http://127.0.0.1:8765:
+**Sketchfab token.** Sketchfab downloads need an account token, and it must never be in the page. On Vercel it lives in a server-side environment variable that only `web/api/download.js` reads:
 
 ```bash
-python -m http.server 8765 --bind 127.0.0.1 --directory web
+cd web
+vercel env add SKETCHFAB_API_TOKEN production
+vercel deploy --prod
 ```
 
-The camera only works on `https://` or `localhost`. To host your own copy, import this repo in Vercel and set **Root Directory** to `web`, or run `vercel deploy --prod` from inside `web/`. The online model library is left out of the web version because its Sketchfab token can't be put in a public page.
+The built-in models, Smithsonian and NIH models work without it. NIH has no CORS headers, so `web/vercel.json` proxies it at `/nih/`.
+
+**Run it locally** with the Vercel CLI, so the download function works too (the camera needs `https://` or `localhost`):
+
+```bash
+cd web
+vercel dev --listen 127.0.0.1:8766
+```
+
+Put your token in `web/.env.local` as `SKETCHFAB_API_TOKEN=...` first (it is gitignored and never uploaded). To host your own copy, import this repo in Vercel, set **Root Directory** to `web`, and add the environment variable.
 
 ## How the code is organised
 

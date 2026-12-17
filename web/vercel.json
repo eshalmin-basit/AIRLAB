@@ -1,6 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "cleanUrls": true,
+  "rewrites": [
+    { "source": "/nih/:path*", "destination": "https://3d.nih.gov/api/:path*" }
+  ],
   "headers": [
     {
       "source": "/(.*)",

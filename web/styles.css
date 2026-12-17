@@ -52,3 +52,37 @@ footer p { position: absolute; margin: 0; font-size: 12.5px; color: #96a29e; }
 #message { left: 29px; top: 76px; } .legend { left: 29px; top: 102px; font-size: 12px !important; color: #e9ede7 !important; } #status { left: 980px; top: 102px; color: #8febae !important; font-size: 12px !important; }
 
 #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #26362a; color: #e9ede7; padding: 10px 16px; border-radius: 4px; font-size: 14px; z-index: 50; max-width: 90vw; }
+
+/* ---- workspace header (library build) ---- */
+#ws-title { position: absolute; left: 267px; top: 92px; font-size: 20px; color: #e9ede7; max-width: 490px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#ws-hint { position: absolute; left: 267px; top: 125px; font-size: 10.5px; color: #96a29e; }
+.btn.browse { background: #354d41; border-color: #8febae; }
+.btn.disabled { color: #96a29e; cursor: default; }
+#attribution { position: absolute; z-index: 6; left: 1019px; top: 527px; width: 229px; height: 62px; background: #1a2126; padding: 6px 9px; font-size: 11px; line-height: 1.35; color: #96a29e; overflow: hidden; }
+#attribution b { display: block; color: #8febae; font-weight: 600; } #attribution span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- library screen ---- */
+#library { position: absolute; inset: 0; z-index: 15; background: #11161a; }
+#library[hidden] { display: none; }
+#library h1 { position: absolute; left: 27px; top: 16px; margin: 0; font-size: 30px; letter-spacing: 1px; }
+#library .tag { position: absolute; left: 211px; top: 33px; font-size: 12px; color: #8febae; letter-spacing: .5px; }
+#library .subjects { position: absolute; left: 27px; top: 100px; font-size: 11px; color: #96a29e; }
+#lib-detail { position: absolute; left: 978px; top: 215px; width: 280px; height: 382px; background: #1a2126; padding: 16px 13px; overflow: hidden; }
+#lib-detail h2 { margin: 0 0 10px; font-size: 17px; font-weight: 500; line-height: 1.3; }
+#lib-detail p { margin: 0 0 9px; font-size: 12.5px; line-height: 1.45; color: #96a29e; max-height: 150px; overflow: hidden; }
+#lib-detail p.mint { color: #8febae; }
+#lib-buttons { position: absolute; left: 0; top: 0; }
+#library .btn { font-size: 14px; } #library .btn.small { font-size: 12.5px; white-space: normal; line-height: 1.15; }
+#library .btn.primary { background: #2c4a3a; border-color: #8febae; }
+.btn.entry { display: block; padding: 0; }
+.btn.entry .thumb { position: absolute; left: 8px; top: 8px; width: 104px; height: 68px; background: #36312a; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.btn.entry .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.btn.entry .thumb em { font-style: normal; color: #96a29e; font-size: 18px; }
+.btn.entry .thumb img + em { display: none; }
+.btn.entry strong, .btn.entry small, .btn.entry u { position: absolute; left: 126px; right: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none; }
+.btn.entry strong { top: 10px; font-weight: 500; font-size: 15px; } .btn.entry small { top: 35px; color: #96a29e; font-size: 12px; } .btn.entry u { top: 57px; color: #8febae; font-size: 11px; }
+#lib-search { position: absolute; left: 264px; top: 153px; width: 448px; height: 42px; z-index: 3; background: #384630; color: #e9ede7; border: 1px solid #8febae; font: 15px system-ui, sans-serif; padding: 0 12px; outline: none; }
+#lib-search[hidden] { display: none; }
+#lib-count { position: absolute; left: 568px; top: 617px; margin: 0; font-size: 12.5px; color: #96a29e; }
+#lib-message { position: absolute; left: 27px; top: 660px; width: 1220px; margin: 0; font-size: 12.5px; color: #96a29e; }
+.lib-hints { position: absolute; left: 27px; top: 694px; margin: 0; font-size: 12px; color: #e9ede7; }
