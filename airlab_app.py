@@ -441,6 +441,7 @@ class AirLab:
             paint_gesture_icon(image,'pinch',145,691,23);paint_gesture_icon(image,'pinch',166,691,23);text(image,'Zoom',194,709,.35,TEXT)
             paint_gesture_icon(image,'point',278,691,23);text(image,'Inspect / write',306,709,.35,TEXT)
             paint_gesture_icon(image,'palm',477,691,23);paint_gesture_icon(image,'palm',500,691,23);text(image,'Separate',530,709,.35,TEXT)
+            paint_gesture_icon(image,'palm',615,691,23);text(image,'Swipe: back / forward',643,709,.35,TEXT)
         text(image,self.input_status[:48],827,709,.32,MINT)
         if self.cursor is not None:
             point=tuple(np.clip(self.cursor,[0,0],[W-1,H-1]).astype(int));cv2.circle(image,point,11,MINT,2,AA);cv2.circle(image,point,2,TEXT,-1,AA)

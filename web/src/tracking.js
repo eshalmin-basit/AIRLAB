@@ -184,3 +184,35 @@ export async function startHands(video) {
 }
 
 export const HAND_EDGES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [0, 17], [17, 18], [18, 19], [19, 20]];
+
+/**
+ * A quick sideways sweep of one open hand: 'left' or 'right'.
+ * Needs a big, fast, mostly horizontal move (not pinching or pointing), so normal hand
+ * movement never triggers it. The hand swinging back is ignored for a moment.
+ */
+export class SwipeDetector {
+  constructor({ distance = 320, window = 0.45, cooldown = 0.9, settle = 1.4 } = {}) {
+    Object.assign(this, { distance, window, cooldown, settle });
+    this.samples = []; this.key = null; this.until = -10; this.blocked = null; this.blockedUntil = -10;
+  }
+
+  reset() { this.samples = []; }
+
+  update(hands, now, enabled = true) {
+    if (!enabled || hands.length !== 1) { this.samples = []; return null; }
+    const h = hands[0];
+    if (h.pinch || h.pointing || h.key !== this.key || now < this.until) { this.samples = []; this.key = h.key; return null; }
+    this.samples.push({ t: now, x: h.palm[0], y: h.palm[1], open: h.gesture === 'Open_Palm' });
+    while (this.samples.length && now - this.samples[0].t > this.window) this.samples.shift();
+    // Measure from the farthest point the hand reached in the last moment, in either direction.
+    const x = h.palm[0], y = h.palm[1];
+    const right = this.samples.reduce((a, b) => (b.x > a.x ? b : a)), left = this.samples.reduce((a, b) => (b.x < a.x ? b : a));
+    const from = right.x - x >= x - left.x ? right : left, dx = x - from.x, dy = y - from.y;
+    if (Math.abs(dx) < this.distance || Math.abs(dy) > Math.abs(dx) * 0.6 || !this.samples.some(s => s.open)) return null;
+    const dir = dx < 0 ? 'left' : 'right';
+    this.samples = [];
+    if (dir === this.blocked && now < this.blockedUntil) return null; // the hand coming back after a swipe
+    this.until = now + this.cooldown; this.blocked = dir === 'left' ? 'right' : 'left'; this.blockedUntil = now + this.settle;
+    return dir;
+  }
+}

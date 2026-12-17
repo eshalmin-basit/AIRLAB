@@ -71,6 +71,8 @@ For the virtual-camera modes, install a virtual camera driver first (for example
 
 With the mouse: drag to rotate, scroll to zoom, click to select, and drag to write after choosing **Write**.
 
+**Swipe to go back or forward.** Sweep one open hand quickly to the left to go back to the last page (a library list or a model), and to the right to go forward again, like a web browser. Slow movements, pointing and pinching never trigger it, it is off in Write mode, and the hand swinging back after a swipe is ignored. Keyboard: `[` back, `]` forward (in the browser also Alt + Left / Right).
+
 **Keyboard** (in a local window): **1–4** models · **B** library · **/** search · **E** explore · **W** write · **X** cutaway · **O** separate · **N** labels on/off · **L** pin label · **Z** undo · **R** reset view · **S** save · **A** auto-rotate · **Q** quit.
 
 ### A first lesson

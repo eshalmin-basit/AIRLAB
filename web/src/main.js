@@ -52,7 +52,10 @@ stage.addEventListener('pointermove', e => app.mouse('move', ...stagePoint(e)));
 stage.addEventListener('pointerup', e => app.mouse('up', ...stagePoint(e)));
 stage.addEventListener('wheel', e => { if (e.target.closest?.('#tutor')) return; e.preventDefault(); app.mouse('wheel', ...stagePoint(e), e.deltaY); }, { passive: false });
 addEventListener('keydown', e => {
-  if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+  // Alt + Left / Right: back / forward between AirLab pages (the same as swiping).
+  if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); app.key(e.key === 'ArrowLeft' ? 'back' : 'forward'); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === '/') e.preventDefault();
   app.key(e.key.toLowerCase());
 });

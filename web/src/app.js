@@ -426,7 +426,7 @@ export class AirLab {
     this.legendKey = key;
     const items = write
       ? [['point', 28], ['Write', 56], ['palm', 145], ['Lift / move', 174], ['point', 310], ['Next word / same part', 338]]
-      : [['pinch', 28], ['Rotate', 56], ['pinch', 145], ['pinch', 166], ['Zoom', 194], ['point', 278], ['Inspect / write', 306], ['palm', 477], ['palm', 500], ['Separate', 530]];
+      : [['pinch', 28], ['Rotate', 56], ['pinch', 145], ['pinch', 166], ['Zoom', 194], ['point', 278], ['Inspect / write', 306], ['palm', 477], ['palm', 500], ['Separate', 530], ['palm', 615], ['Swipe: back / forward', 643]];
     this.dom.legend.replaceChildren(...items.map(([v, x]) => {
       const icon = ['point', 'pinch', 'palm'].includes(v), node = icon ? new Image() : el('span', v);
       if (icon) { node.src = `icons/${v}.png`; node.alt = ''; }

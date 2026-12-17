@@ -2,7 +2,7 @@
 // Ported from airlab_library_ui.py: same layout, same point-and-hold / pinch-drag gestures.
 import { AirLab } from './app.js';
 import { CATEGORIES, loadModel, disposeModel } from './library.js';
-import { stickyHit } from './tracking.js';
+import { stickyHit, SwipeDetector } from './tracking.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
@@ -14,8 +14,69 @@ export class LibraryAirLab extends AirLab {
     this.provider = 'Sketchfab'; this.items = []; this.itemScroll = 0; this.chosen = null; this.nextCursor = null; this.query = 'plant cell';
     this.job = null; this.generation = 0; this.libraryDrag = null; this.uiLatched = null;
     this.libraryMessage = 'Choose a subject, then a model. Online results are supplied by their credited providers.';
+    this.swipe = new SwipeDetector(); this.pages = []; this.pageIndex = -1; this.restoring = null; this.swipeFlash = null;
     this.chooseGroup('plants', 'plant_cells');
     this.rebuildButtons();
+  }
+
+  // ---------- page history: swipe left = back, swipe right = forward ----------
+  // A page is a library list (subject + group) or an open model, recorded as you move around.
+  currentPage() {
+    return this.libraryOpen ? { key: `library:${this.category}:${this.group}`, library: true, category: this.category, group: this.group }
+      : { key: `model:${this.scene.model.id}`, library: false, id: this.scene.model.id, name: this.scene.model.name };
+  }
+
+  trackPage(now) {
+    const page = this.currentPage();
+    if (this.restoring) {
+      if (page.key === this.restoring.key || now > this.restoring.until || (!this.job && now > this.restoring.started + 0.3)) this.restoring = null;
+      else return;
+    }
+    if (this.pages[this.pageIndex]?.key === page.key) return;
+    this.pages = this.pages.slice(0, this.pageIndex + 1); this.pages.push(page);
+    if (this.pages.length > 50) this.pages.shift();
+    this.pageIndex = this.pages.length - 1;
+  }
+
+  navigate(step, now = performance.now() / 1000) {
+    const index = this.pageIndex + step, page = this.pages[index];
+    const word = step < 0 ? 'Back' : 'Forward';
+    this.swipeFlash = { dir: step < 0 ? 'left' : 'right', until: now + 0.7, ok: !!page };
+    if (!page) { this.setMessage(step < 0 ? 'Nothing to go back to yet.' : 'Nothing to go forward to.'); return false; }
+    this.finishStroke(); this.manip = null; this.zoomControl.reset(); this.selection.reset(); this.libraryDrag = null;
+    this.pageIndex = index; this.restoring = { key: page.key, from: this.currentPage().key, until: now + 20, started: now };
+    if (page.library) {
+      this.libraryOpen = true; this.hover = null; this.uiLatched = null;
+      if (page.category !== this.category || page.group !== this.group) this.chooseGroup(page.category, page.group); else this.renderLibrary();
+      this.setMessage(`${word}: ${this.groupName(page)} in the library.`);
+      return true;
+    }
+    const slot = this.scene.models.findIndex(m => m?.id === page.id);
+    if (slot >= 0) { this.scene.switch(slot); this.afterSwitch(`${word}: ${page.name}.`); return true; }
+    const entry = this.catalogue.allEntries().find(e => e.id === page.id) || (this.items || []).find(e => e.id === page.id);
+    if (!entry) { this.restoring = null; this.setMessage(`${page.name} is no longer available.`); return false; }
+    this.setMessage(`${word}: loading ${page.name}...`); this.loadEntry(entry);
+    return true;
+  }
+
+  groupName(page) {
+    const cat = CATEGORIES.find(c => c[0] === page.category);
+    return cat?.[2].find(g => g[0] === page.group)?.[1] || cat?.[1] || 'models';
+  }
+
+  setMessage(text) { this.message = text; this.libraryMessage = text; if (this.dom.libMessage) this.dom.libMessage.textContent = text; }
+
+  /** Big arrow that briefly shows a swipe was understood. */
+  drawSwipeFlash(ctx, now) {
+    const f = this.swipeFlash; if (!f || now > f.until) return;
+    const a = Math.min(1, (f.until - now) / 0.35), x = f.dir === 'left' ? 150 : 1130, y = 360, s = f.dir === 'left' ? -1 : 1;
+    ctx.save(); ctx.globalAlpha = 0.85 * a;
+    ctx.fillStyle = 'rgba(17,22,26,0.85)'; ctx.beginPath(); ctx.arc(x, y, 62, 0, 7); ctx.fill();
+    ctx.strokeStyle = f.ok ? '#8febae' : '#96a29e'; ctx.lineWidth = 9; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(x - 28 * s, y); ctx.lineTo(x + 26 * s, y); ctx.moveTo(x + 4 * s, y - 24); ctx.lineTo(x + 28 * s, y); ctx.lineTo(x + 4 * s, y + 24); ctx.stroke();
+    ctx.fillStyle = '#e9ede7'; ctx.font = '14px "Didact Gothic", system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(f.ok ? (s < 0 ? 'Back' : 'Forward') : 'No page', x, y + 88);
+    ctx.restore();
   }
 
   // ---------- workspace ----------
@@ -251,6 +312,9 @@ export class LibraryAirLab extends AirLab {
   // ---------- gestures ----------
   update(hands, now) {
     this.handsActive = hands.length > 0;
+    // Swipe one open hand left = back, right = forward. Off while writing, dragging or rotating.
+    const swipe = this.swipe.update(hands, now, this.mode !== 'Write' && !this.stroke && !this.libraryDrag);
+    if (swipe) { this.navigate(swipe === 'left' ? -1 : 1, now); this.cursor = null; return; }
     if (!this.libraryOpen) {
       super.update(hands, now);
       if (this.scene.model.imported) { this.scene.open = false; if (this.scene.model.parts.length === 1) this.scene.targetExplode = 0; }
@@ -311,6 +375,7 @@ export class LibraryAirLab extends AirLab {
   }
 
   key(k) {
+    if (k === 'back' || k === 'forward' || k === '[' || k === ']') { this.navigate(k === 'back' || k === '[' ? -1 : 1); return; }
     if (k === 'b') { this.activate('browse'); return; }
     if (this.libraryOpen) {
       if (k === 'j' || k === 'arrowdown') this.scrollLibrary(3);
@@ -326,8 +391,9 @@ export class LibraryAirLab extends AirLab {
 
   // ---------- drawing ----------
   frame(dt, now, overlay, cursorCtx) {
+    this.trackPage(now);
     if (this.libraryOpen) {
-      this.drawCursor(cursorCtx, true);
+      this.drawCursor(cursorCtx, true); this.drawSwipeFlash(cursorCtx, now);
       for (const b of this.libButtons || []) {
         const active = b.id === 'cat:' + this.category || b.id === 'group:' + this.group || b.id === 'entry:' + this.chosen;
         b.el.classList.toggle('active', active); b.el.classList.toggle('hover', b.id === this.hover);
@@ -339,7 +405,7 @@ export class LibraryAirLab extends AirLab {
     const s = this.scene;
     if (this.autoRotate && this.mode === 'Explore' && !this.handsActive && !this.mouseDown && !this.stroke) s.yaw += Math.min(Math.max(dt, 0), 0.1) * 0.45;
     if (s.model.imported) s.open = false;
-    super.frame(dt, now, overlay, cursorCtx);
+    super.frame(dt, now, overlay, cursorCtx); this.drawSwipeFlash(cursorCtx, now);
     for (const b of this.buttons) if (b.id === 'auto_rotate') b.el.classList.toggle('active', this.autoRotate);
     const d = this.dom;
     d.wsTitle.textContent = s.model.name.slice(0, 60);

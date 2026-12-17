@@ -8,7 +8,7 @@ from airlab_catalog import CATEGORIES,Catalogue,sketchfab_auth
 from airlab_import import load_model
 from airlab_offline import prepare_all,summary
 from airlab_tracking import paint_gesture_icon
-from airlab_controls import sticky_hit
+from airlab_controls import sticky_hit,SwipeDetector
 
 
 class LibraryAirLab(AirLab):
@@ -24,7 +24,63 @@ class LibraryAirLab(AirLab):
         self.thumb_worker=ThreadPoolExecutor(max_workers=2,thread_name_prefix='airlab-images');self.thumbs={};self.thumb_jobs={};self.thumb_failed=set()
         self.library_message='Choose a subject, then a model. Online results are supplied by their credited providers.'
         self.library_drag=None;self.library_mouse_y=None;self.library_mouse_scrolled=False
+        self.swipe=SwipeDetector();self.pages=[];self.page_index=-1;self.restoring=None;self.swipe_flash=None
         self.choose_group('plants','plant_cells');self.library_open=True
+
+    # ---------- page history: swipe left = back, swipe right = forward ----------
+    def current_page(self):
+        if self.library_open:return {'key':f'library:{self.category}:{self.group}','library':True,'category':self.category,'group':self.group}
+        m=self.scene.model;return {'key':f'model:{m.id}','library':False,'id':m.id,'name':m.name}
+
+    def track_page(self,now):
+        page=self.current_page()
+        if self.restoring:
+            idle=self.job is None or self.job.done()
+            if page['key']==self.restoring['key'] or now>self.restoring['until'] or (idle and now>self.restoring['started']+.3):self.restoring=None
+            else:return
+        if 0<=self.page_index<len(self.pages) and self.pages[self.page_index]['key']==page['key']:return
+        self.pages=self.pages[:self.page_index+1]+[page]
+        if len(self.pages)>50:self.pages.pop(0)
+        self.page_index=len(self.pages)-1
+
+    def group_name(self,page):
+        cat=next((c for c in CATEGORIES if c[0]==page['category']),None)
+        return next((g[1] for g in cat[2] if g[0]==page['group']),cat[1]) if cat else 'models'
+
+    def navigate(self,step,now=None):
+        now=getattr(self,'clock',0.) if now is None else now
+        index=self.page_index+step;page=self.pages[index] if 0<=index<len(self.pages) else None
+        word='Back' if step<0 else 'Forward'
+        self.swipe_flash={'dir':'left' if step<0 else 'right','until':now+.7,'ok':page is not None}
+        if page is None:
+            self.message=self.library_message='Nothing to go back to yet.' if step<0 else 'Nothing to go forward to.';return False
+        self.finish_stroke();self.manip=None;self.zoom_control.reset();self.selection.reset();self.library_drag=None
+        self.page_index=index;self.restoring={'key':page['key'],'until':now+20,'started':now}
+        if page['library']:
+            self.library_open=True;self.hover=None;self.ui_latched=None
+            if (page['category'],page['group'])!=(self.category,self.group):self.choose_group(page['category'],page['group'])
+            self.message=self.library_message=f"{word}: {self.group_name(page)} in the library.";return True
+        slot=next((i for i,m in enumerate(self.scene.models) if m.id==page['id']),None)
+        if slot is not None:
+            self.scene.switch(slot);self.library_open=False;self.mode='Explore';self.challenge=False;self.part_scroll=0
+            self.hover=None;self.ui_latched=None;self.rebuild_buttons()
+            self.message=f"{word}: {page['name']}.";return True
+        entry=next((e for e in list(self.catalogue.all_entries())+list(self.items) if e['id']==page['id']),None)
+        if entry is None or (self.job and not self.job.done()):
+            self.restoring=None;self.message=self.library_message=f"{page['name']} can't be opened right now.";return False
+        self.message=self.library_message=f"{word}: loading {page['name']}..."
+        self.start_job('load',self.import_entry,dict(entry));return True
+
+    def draw_swipe_flash(self,image,now):
+        f=self.swipe_flash
+        if not f or now>f['until']:return
+        x,y,s=(150 if f['dir']=='left' else 1130),360,(-1 if f['dir']=='left' else 1)
+        overlay=image.copy();cv2.circle(overlay,(x,y),62,BG,-1,AA)
+        color=MINT if f['ok'] else MUTED
+        for a,b in (((x-28*s,y),(x+26*s,y)),((x+4*s,y-24),(x+28*s,y)),((x+28*s,y),(x+4*s,y+24))):cv2.line(overlay,a,b,color,9,AA)
+        label=('Back' if s<0 else 'Forward') if f['ok'] else 'No page'
+        text(overlay,label,x-len(label)*5,y+90,.5,TEXT)
+        alpha=.85*min(1.,(f['until']-now)/.35);image[:]=cv2.addWeighted(overlay,alpha,image,1-alpha,0)
 
     def close(self):
         if self.tutor:self.tutor.close()
@@ -184,6 +240,9 @@ class LibraryAirLab(AirLab):
 
     def update(self,hands,now):
         self.hands_active=bool(hands)
+        # Swipe one open hand left = back, right = forward. Off while writing or dragging.
+        swipe=self.swipe.update(hands,now,self.mode!='Write' and not self.stroke and not self.library_drag)
+        if swipe:self.navigate(-1 if swipe=='left' else 1,now);self.cursor=None;return
         if not self.library_open:
             super().update(hands,now)
             if getattr(self.scene.model,'imported',False):
@@ -245,6 +304,7 @@ class LibraryAirLab(AirLab):
             elif key in (8,127):self.search_buffer=self.search_buffer[:-1]
             elif 32<=key<127 and len(self.search_buffer)<100:self.search_buffer+=chr(key)
             return True
+        if key in (ord('['),ord(']')):self.navigate(-1 if key==ord('[') else 1);return True
         if key==ord('b'):self.activate('browse');return True
         if key==ord('a') and not self.library_open:self.activate('auto_rotate');return True
         if self.library_open:
@@ -255,7 +315,11 @@ class LibraryAirLab(AirLab):
         return False
 
     def frame(self,dt,now):
-        self.poll_jobs()
+        self.clock=now;self.poll_jobs();self.track_page(now)
+        image=self.draw_frame(dt,now);self.draw_swipe_flash(image,now)
+        return image
+
+    def draw_frame(self,dt,now):
         if not self.library_open:
             if self.auto_rotate and self.mode=='Explore' and not self.hands_active and not self.mouse_down and not self.stroke:self.scene.yaw+=max(0,min(dt,.1))*.45
             image=super().frame(dt,now)
@@ -321,7 +385,8 @@ class LibraryAirLab(AirLab):
         wrap(image,message,27,674,155,.38,MUTED,19)
         paint_gesture_icon(image,'point',26,695,21);text(image,'Point + hold: choose',54,711,.32,TEXT)
         paint_gesture_icon(image,'pinch',259,695,21);text(image,'Drag list: scroll',287,711,.32,TEXT)
-        text(image,'Mouse wheel: scroll  /  B: library  /  /: search in local preview',550,711,.32,MUTED)
+        paint_gesture_icon(image,'palm',395,695,21);text(image,'Swipe: back / forward',423,711,.32,TEXT)
+        text(image,'Mouse wheel: scroll  /  B: library  /  /: search  /  [ ]: back / forward',565,711,.32,MUTED)
         if self.edit_search:
             rect(image,(264,151,448,46),(56,70,47));text(image,self.search_buffer[-42:]+'_',275,181,.48,TEXT)
             text(image,'Type in local preview; Enter searches',273,209,.32,MINT)
