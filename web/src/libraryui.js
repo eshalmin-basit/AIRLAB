@@ -183,7 +183,7 @@ export class LibraryAirLab extends AirLab {
     if (old && old !== model) { if (this.scene.index === 4) this.scene.switch(0); disposeModel(old); }
     this.scene.models[4] = model; this.notes[model.id] ??= [];
     this.scene.switch(4);
-    this.afterSwitch(`Loaded ${model.parts.length} source mesh${model.parts.length === 1 ? '' : 'es'}. ` + (model.animated ? 'Animation is not played in AirLab.' : 'Rotate, zoom, select and annotate.'));
+    this.afterSwitch(`Loaded ${model.parts.length} part${model.parts.length === 1 ? "" : "s"}. ` + (model.animated ? 'Animation is not played in AirLab.' : 'Rotate, zoom, select and annotate.'));
   }
 
   afterSwitch(message) {
@@ -343,7 +343,7 @@ export class LibraryAirLab extends AirLab {
     for (const b of this.buttons) if (b.id === 'auto_rotate') b.el.classList.toggle('active', this.autoRotate);
     const d = this.dom;
     d.wsTitle.textContent = s.model.name.slice(0, 60);
-    d.disclaimer.textContent = s.model.imported ? 'IMPORTED SURFACE / SOURCE MESH NAMES' : 'SIMPLIFIED TEACHING MODEL / NOT TO SCALE';
+    d.disclaimer.textContent = s.model.imported ? 'IMPORTED MODEL / LABELS CHECKED BY AIRLAB' : 'SIMPLIFIED TEACHING MODEL / NOT TO SCALE';
     const a = s.model.attribution;
     d.attribution.hidden = !a;
     const key = a ? a.provider + a.author + a.license : '';

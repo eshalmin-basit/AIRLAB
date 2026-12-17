@@ -4,6 +4,7 @@ import hashlib
 import numpy as np
 from airlab_catalog import validate_uris
 from airlab_models import Mesh,Part,Model
+from airlab_labels import model_domain,whole_label,part_label,UNNAMED_DESCRIPTION
 
 MAX_TRIANGLES=300000
 MAX_PARTS=180
@@ -47,6 +48,9 @@ def load_model(path,entry):
     center=bounds.mean(0);extent=float(np.max(bounds[1]-bounds[0]))
     if extent<1e-9:raise ValueError('Model has no measurable size')
     scale=2.35/extent;parts=[]
+    domain=model_domain(entry);whole=whole_label(entry)
+    parents=getattr(imported.graph.transforms,'parents',{}) or {}
+    root=imported.graph.base_frame
     for index,node in enumerate(nodes):
         transform,geometry=imported.graph[node];g=imported.geometry[geometry].copy()
         if not len(g.faces):continue
@@ -55,9 +59,11 @@ def load_model(path,entry):
         if not np.isfinite(xyz).all() or len(g.vertices)>1200000:raise ValueError('Invalid or oversized mesh')
         anchor=(xyz.min(0)+xyz.max(0))/2;local=xyz-anchor
         normals=np.asarray(g.vertex_normals);vertices=np.c_[local,normals].astype('f4')
-        name=str(node)
-        # Author names are retained; generic node names are not promoted to scientific labels.
-        name=name[:80] or 'Mesh '+str(index+1)
+        # Creator names are matched against AirLab's science glossary (airlab_labels.py).
+        ancestors=[];p=parents.get(node)
+        while p is not None and p!=root and len(ancestors)<4:ancestors.append(str(p));p=parents.get(p)
+        material=getattr(getattr(g.visual,'material',None),'name',None)
+        label=part_label(entry,domain,[str(node),str(geometry)]+([material] if material else [])+ancestors)
         colors=None
         try:
             visual=g.visual
@@ -79,8 +85,15 @@ def load_model(path,entry):
             angle=index*2.39996;direction=np.array([np.cos(angle),np.sin(angle),.25])
         spread=direction*.65 if len(nodes)>1 else np.zeros(3)
         part_id='node_'+hashlib.sha256(str(node).encode()).hexdigest()[:16]
-        parts.append(Part(part_id,name,'Imported mesh name supplied by the source. This is not a verified anatomical label.',tuple(colors.mean(0)),tuple(anchor),tuple(spread),mesh,False))
-    uid=entry['id'];model=Model(uid,entry['name'],'Imported model / source mesh names','','',parts)
+        parts.append(Part(part_id,(label[0] if label else '')[:80],label[1] if label else '',tuple(colors.mean(0)),tuple(anchor),tuple(spread),mesh,False,not label))
+    if parts and (len(parts)==1 or all(p.unnamed for p in parts)):
+        # One solid piece, or nothing named: the largest piece carries the model's own label.
+        largest=max(parts,key=lambda p:len(p.mesh.indices))
+        largest.name,largest.description=whole;largest.unnamed=False
+    count=0
+    for p in parts:
+        if p.unnamed:count+=1;p.name=f'Unnamed piece {count}';p.description=UNNAMED_DESCRIPTION
+    uid=entry['id'];model=Model(uid,entry['name'],'Imported model / labels checked by AirLab','','',parts)
     model.attribution={k:entry.get(k,'') for k in ('name','provider','source','author','license','license_url')}
     model.imported=True;model.animated=bool(document and document.get('animations'))
     model.capabilities={'separate':len(parts)>1,'cutaway':False,'named_anatomy':False,'animation':False}

@@ -27,7 +27,8 @@ def context_for(model, part_id=None):
     else:
         facts = ''
         source, url = 'Unverified source mesh', ''
-        fallback = ('This imported mesh has no verified scientific label in AirLab. '
+        fallback = part.description if part and part.description and not getattr(part, 'unnamed', False) else (
+                   'This imported mesh has no verified scientific label in AirLab. '
                     'Its source name is not enough to identify anatomy. Rotate, zoom and annotate it; '
                     'AI explanations require a reviewed part mapping. A combined mesh cannot identify individual internal structures.')
     return {'model': model.name, 'part': title, 'facts': facts, 'trusted': trusted,

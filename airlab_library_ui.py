@@ -109,7 +109,7 @@ class LibraryAirLab(AirLab):
         if self.renderer:self.renderer.clear_meshes()
         self.part_scroll=0;self.rebuild_buttons();self.mode='Explore';self.challenge=False
         self.library_open=False;self.library_drag=None;self.hover=None;self.ui_latched=None
-        self.message=f'Loaded {len(model.parts)} source meshes. '+('Animation is not played in this build.' if model.animated else 'Rotate, zoom, select and annotate.')
+        self.message=f'Loaded {len(model.parts)} part{"" if len(model.parts)==1 else "s"}. '+('Animation is not played in this build.' if model.animated else 'Rotate, zoom, select and annotate.')
 
     def library_action(self,id):
         if id=='lib:download_all':
@@ -274,9 +274,9 @@ class LibraryAirLab(AirLab):
                     text(image,a.get('provider','')[:26],1027,474,.36,MINT)
                     wrap(image,a.get('author','')[:58],1027,495,31,.35,MUTED,17)
                     wrap(image,a.get('license',''),1027,536,31,.34,MUTED,17)
-                rect(image,(254,566,740,30),BG);text(image,'IMPORTED SURFACE / SOURCE MESH NAMES',339,586,.30,MUTED)
+                rect(image,(254,566,740,30),BG);text(image,'IMPORTED MODEL / LABELS CHECKED BY AIRLAB',339,586,.30,MUTED)
                 if not self.scene.selected and not self.tutor_visible:
-                    rect(image,(1020,376,230,76),PANEL);wrap(image,'Mesh parts depend on the source. Missing internal anatomy cannot be revealed.',1027,392,29,.38,MUTED,19)
+                    rect(image,(1020,376,230,76),PANEL);wrap(image,'Labels are checked by AirLab. Parts the creator did not build cannot be revealed.',1027,392,29,.38,MUTED,19)
                 for id,box,label in self.buttons:
                     if id=='cut' or id=='explode' and len(self.scene.model.parts)==1:
                         rect(image,box,PANEL);rect(image,box,EDGE,False);text(image,'No cutaway' if id=='cut' else 'One mesh',box[0]+12,box[1]+27,.43,MUTED)

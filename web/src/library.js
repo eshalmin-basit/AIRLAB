@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { loadLabels, modelDomain, wholeLabel, partLabel, UNNAMED_DESCRIPTION } from './labels.js';
 
 export const MAX_DOWNLOAD = 60 * 1024 * 1024;
 const MAX_EXPANDED = 180 * 1024 * 1024;
@@ -170,7 +171,7 @@ function gltfLoader() {
   return loader;
 }
 
-async function parse(bytes) {
+export async function parse(bytes) {
   const L = gltfLoader();
   const magic = String.fromCharCode(...bytes.slice(0, 4));
   if (magic === 'glTF') return L.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
@@ -197,7 +198,8 @@ async function parse(bytes) {
 
 /** Build an AirLab model from downloaded glTF bytes. Every mesh node becomes a selectable part. */
 export async function loadModel(bytes, entry) {
-  const gltf = await parse(bytes);
+  const [gltf] = await Promise.all([parse(bytes), loadLabels()]);
+  const domain = modelDomain(entry), whole = wholeLabel(entry);
   const root = gltf.scene; root.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(root);
   if (box.isEmpty() || ![...box.min.toArray(), ...box.max.toArray()].every(Number.isFinite)) throw new Error('This asset contains no measurable 3D geometry.');
@@ -209,14 +211,14 @@ export async function loadModel(bytes, entry) {
   if (!meshes.length) throw new Error('This asset contains no triangle meshes.');
   const triangles = meshes.reduce((n, m) => n + (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3, 0);
   const parts = [];
-  const base = { description: 'Imported mesh name supplied by the source. This is not a verified anatomical label.', shell: false };
+  const base = { shell: false };
 
   if (skinned || meshes.length > MAX_PARTS) {
     // Rigged or very busy scenes stay whole: shown in their rest pose as one part.
     const inner = new THREE.Group(); inner.add(root); inner.position.copy(center).negate();
     const holder = new THREE.Group(); holder.add(inner); holder.scale.setScalar(scale);
     const outer = new THREE.Group(); outer.add(holder);
-    parts.push({ ...base, id: 'whole', name: cleanLabel(entry.name, 80), color: [.72, .78, .81], center: [0, 0, 0], spread: [0, 0, 0],
+    parts.push({ ...base, id: 'whole', ...whole, color: [.72, .78, .81], center: [0, 0, 0], spread: [0, 0, 0],
       object: outer, mesh: { positions: new Float32Array(3), indices: new Uint32Array(0) } });
   } else {
     meshes.forEach((m, index) => {
@@ -233,14 +235,23 @@ export async function loadModel(bytes, entry) {
       const c = materials[0]?.color ? materials[0].color.clone().convertLinearToSRGB().toArray() : [.72, .78, .81];
       let direction = anchor.clone(); const len = direction.length();
       if (len < .01) { const a = index * 2.39996; direction.set(Math.cos(a), Math.sin(a), .25); } else direction.divideScalar(len);
-      const name = cleanLabel(m.name || m.parent?.name || `Mesh ${index + 1}`, 80) || `Mesh ${index + 1}`;
+      const ancestors = []; for (let p = m.parent; p && p !== root && ancestors.length < 4; p = p.parent) if (p.name) ancestors.push(p.name);
+      const label = partLabel(entry, domain, [m.name, ...materials.map(x => x.name), ...ancestors]);
       const positions = g.attributes.position.array;
       const indices = g.index ? g.index.array : Uint32Array.from({ length: g.attributes.position.count }, (_, i) => i);
-      parts.push({ ...base, id: `node_${index}`, name, color: c, center: anchor.toArray(), spread: direction.multiplyScalar(meshes.length > 1 ? .65 : 0).toArray(),
-        object: mesh, mesh: { positions, indices } });
+      parts.push({ ...base, id: `node_${index}`, name: cleanLabel(label?.name, 80), description: label?.description || '', unnamed: !label, color: c, center: anchor.toArray(), spread: direction.multiplyScalar(meshes.length > 1 ? .65 : 0).toArray(),
+        object: mesh, mesh: { positions, indices }, triangles: indices.length / 3 });
     });
+    if (!parts.length) throw new Error('This asset contains no triangle meshes.');
+    if (parts.length === 1 || parts.every(p => p.unnamed)) {
+      // One solid piece, or nothing named: the largest piece carries the model's own label.
+      const largest = parts.reduce((a, b) => (b.triangles > a.triangles ? b : a));
+      Object.assign(largest, whole, { unnamed: false });
+    }
+    let n = 0;
+    for (const p of parts) if (p.unnamed) Object.assign(p, { name: `Unnamed piece ${++n}`, description: UNNAMED_DESCRIPTION });
   }
-  const model = { id: entry.id, name: entry.name, subtitle: 'Imported model / source mesh names', question: '', answer: '', parts, zoom: 1, imported: true,
+  const model = { id: entry.id, name: entry.name, subtitle: 'Imported model / labels checked by AirLab', question: '', answer: '', parts, zoom: 1, imported: true,
     animated: (gltf.animations || []).length > 0, triangles: Math.round(triangles),
     attribution: Object.fromEntries(['name', 'provider', 'source', 'author', 'license', 'license_url'].map(k => [k, entry[k] || ''])) };
   return model;

@@ -296,12 +296,18 @@ export class AirLab {
     const [leftX, rightX, top, bottom, gap] = [262, 990, 208, 556, 21];
     const capacity = Math.floor((bottom - top) / gap) + 1;
     let items = [], shells = 0;
+    const best = new Map();
     for (const part of s.model.parts) {
       const anchor = this.labelAnchor(part, shells); if (part.shell) shells++;
+      // Unnamed pieces get no floating label; repeated names (137 ribosomes) get one, on the largest.
+      if (part.unnamed && part.id !== s.selected) continue;
       const [q] = s.project([anchor.point], part.id);
       if (!q.ok || !(leftX < q.x && q.x < rightX && 150 < q.y && q.y < 590)) continue;
-      items.push({ part, x: q.x, y: q.y, size: anchor.size, selected: part.id === s.selected });
+      const item = { part, x: q.x, y: q.y, size: anchor.size, selected: part.id === s.selected };
+      const seen = best.get(part.name);
+      if (!seen || item.selected || (!seen.selected && item.size > seen.size)) best.set(part.name, item);
     }
+    items = [...best.values()];
     if (items.length > 2 * capacity) items = items.sort((a, b) => (b.selected - a.selected) || (b.size - a.size)).slice(0, 2 * capacity);
     items.sort((a, b) => a.x - b.x);
     const middle = (leftX + rightX) / 2;
@@ -397,7 +403,7 @@ export class AirLab {
       d.inspector.append(el('h2', part.name), el('p', part.description, 'text'), el('p', `${count} attached note${count === 1 ? '' : 's'}`, 'mint count'),
         el('p', 'Choose Write, then draw in the central workspace. Notes follow this part.', 'muted hint'));
     } else d.inspector.append(el('h2', 'Reach into the model.'), el('p', 'Point and hold on a visible structure, or select a name in the list.', 'muted gap'),
-      el('p', s.model.imported ? 'Mesh parts depend on the source. Missing internal anatomy cannot be revealed.' : 'Cutaway reveals the inside. Separate spreads the parts apart.', 'muted'));
+      el('p', s.model.imported ? 'Labels are checked by AirLab. Parts the creator did not build cannot be revealed.' : 'Cutaway reveals the inside. Separate spreads the parts apart.', 'muted'));
     d.message.textContent = this.message; d.status.textContent = this.inputStatus;
     this.drawChallenge();
   }

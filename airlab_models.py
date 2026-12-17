@@ -20,6 +20,7 @@ class Part:
     spread: tuple
     mesh: Mesh
     shell: bool = False
+    unnamed: bool = False
 
 @dataclass
 class Model:

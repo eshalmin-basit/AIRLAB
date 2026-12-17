@@ -318,13 +318,19 @@ class AirLab:
         left_x,right_x,top,bottom,gap=262,990,208,556,21
         capacity=(bottom-top)//gap+1
         items=[];shell_count=0
+        best={}
         for part in s.model.parts:
             anchor,size=self.label_anchor(part,shell_count)
             if part.shell:shell_count+=1
+            # Unnamed pieces get no floating label; repeated names get one, on the largest piece.
+            if getattr(part,'unnamed',False) and part.id!=s.selected:continue
             point,ok=s.project([anchor],part)
             x,y=point[0]
             if not ok[0] or not (left_x<x<right_x and 150<y<590):continue
-            items.append({'part':part,'x':float(x),'y':float(y),'size':size,'selected':part.id==s.selected})
+            item={'part':part,'x':float(x),'y':float(y),'size':size,'selected':part.id==s.selected}
+            seen=best.get(part.name)
+            if seen is None or item['selected'] or (not seen['selected'] and size>seen['size']):best[part.name]=item
+        items=list(best.values())
         # Too many parts for the margins: keep the selected one, then the largest.
         if len(items)>2*capacity:
             items=sorted(items,key=lambda i:(not i['selected'],-i['size']))[:2*capacity]

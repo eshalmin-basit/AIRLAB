@@ -125,6 +125,7 @@ The `web/` folder is AirLab in the browser, hosted on Vercel at [airlab-iota.ver
 | `web/src/tracking.js` | Camera, MediaPipe, reach box, OneEuro filter, pointer and dwell selection |
 | `web/src/app.js` | Buttons, part labels, notes and gesture handling in the workspace |
 | `web/src/library.js` | Catalogue, online search, downloads (cached in the browser) and glTF import |
+| `web/src/labels.js` | Turns the creator's mesh names into real science labels, using `web/part_labels.json` |
 | `web/src/libraryui.js` | The library screen and its gestures, ported from `airlab_library_ui.py` |
 | `web/api/download.js` | Server function that swaps a Sketchfab model id for a short-lived download link |
 | `web/src/main.js` | Fits the 1280 x 720 stage to the window and runs the frame loop |
@@ -164,6 +165,8 @@ AIRLAB/
 ├── airlab_controls.py     steady cursor, point-and-hold timer, smooth zoom
 ├── airlab_catalog.py      searching Sketchfab / Smithsonian, safe downloads, cache
 ├── airlab_import.py       loading GLB / glTF files into AirLab parts
+├── airlab_labels.py       real science names for downloaded models' parts (reads part_labels.json)
+├── part_labels.json       the label glossary; built by tools/build_part_labels.py
 ├── airlab_offline.py      "Download all": one model at a time, checked before marked ready
 ├── airlab_tutor.py        local Ollama tutor
 ├── tests/                 automated tests
@@ -171,6 +174,8 @@ AIRLAB/
 ├── THIRD_PARTY_MODELS.md  credits and licences for third-party models
 └── TEST_REPORT.md         what the tests cover
 ```
+
+**Part labels for downloaded models.** Model creators name their pieces things like `hartZBrush_defualt_group_Heart_Tex_0` or `Sphere.005`. AirLab matches those names, and the material and group names around them, against a science glossary (in English, Spanish, Turkish and Russian), so the label reads "Human heart" or "Mitochondrion" with a short explanation. A model that is one solid piece gets one label for the whole model. A piece that can't be identified is listed as "Unnamed piece" instead of being given a guess, and it gets no floating label. To add or fix a label, edit `tools/build_part_labels.py` and run `python tools/build_part_labels.py`.
 
 Files the app creates for you, and which git ignores: `.venv/`, `model_cache/`, `gesture_recognizer.task` (the hand model), `airlab_notes.json` (your notes) and `sketchfab_token.txt`.
 
@@ -202,6 +207,7 @@ This repeats 24–30 times a second. The mouse and your hands call the same acti
 | Smoothing a shaky hand | `airlab_tracking.py` → `OneEuro` |
 | Which gesture means what | `airlab_app.py` → `update` |
 | Importing someone else's 3D file | `airlab_import.py` → `load_model` |
+| Turning names like `Sphere.005_Mat.1` into "Mitochondrion" | `airlab_labels.py` → `part_label`, glossary in `tools/build_part_labels.py` |
 
 ## Troubleshooting
 
