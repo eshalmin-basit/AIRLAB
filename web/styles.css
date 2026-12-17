@@ -117,3 +117,27 @@ header .corner { top: 25px; font-size: 11px; } header .corner.second { top: 47px
 .cam-caption i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #96a29e; margin-right: 6px; vertical-align: 1px; }
 #camera.live .cam-caption i { background: #e5484d; }
 #camera:not(.live) .cam-caption { display: none; }
+
+/* ---- AI tutor tab (right panel) ---- */
+.panel.right h3 { visibility: hidden; }
+.btn.tab { font-size: 12px; }
+#tutor { position: absolute; left: 10px; top: 0; width: 225px; height: 275px; }
+#tutor[hidden] { display: none; }
+.tutor-model { position: absolute; left: 0; top: 46px; width: 225px; height: 22px; display: flex; align-items: center; gap: 7px; }
+#tutor-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #6b7773; }
+#tutor-dot.ready { background: #8febae; } #tutor-dot.checking { background: #f6ca6c; } #tutor-dot.blocked, #tutor-dot.offline, #tutor-dot.no-models { background: #e5484d; }
+#tutor-select { flex: 1; min-width: 0; height: 22px; background: #11161a; color: #e9ede7; border: 1px solid #2d3a41; font: 11.5px system-ui, sans-serif; }
+#tutor-about { position: absolute; left: 0; top: 72px; width: 225px; margin: 0; font-size: 11.5px; color: #8febae; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#tutor-log { position: absolute; left: 0; top: 92px; width: 225px; height: 118px; overflow-y: auto; user-select: text; scrollbar-width: thin; scrollbar-color: #2d3a41 transparent; }
+#tutor-log .msg { margin: 0 0 6px; font-size: 12px; line-height: 1.4; white-space: pre-wrap; }
+#tutor-log .sys { color: #96a29e; } #tutor-log .warn { color: #f6ca6c; font-size: 11px; } #tutor-log .setup { color: #e9ede7; }
+#tutor-log .code { font: 10.5px Consolas, monospace; color: #8febae; background: #11161a; padding: 4px 5px; user-select: all; word-break: break-all; }
+#tutor-log .you { color: #11161a; background: #8febae; padding: 4px 7px; border-radius: 8px 8px 2px 8px; margin-left: 30px; }
+#tutor-log .ai { color: #e9ede7; background: #253136; padding: 5px 7px; border-radius: 8px 8px 8px 2px; margin-right: 10px; }
+#tutor-log .ai.pending { color: #96a29e; }
+#tutor-log .divider { color: #8febae; font-size: 11px; border-top: 1px solid #2d3a41; padding-top: 5px; }
+#tutor-form { position: absolute; left: 0; top: 247px; width: 225px; height: 26px; display: flex; gap: 5px; margin: 0; }
+#tutor-input { flex: 1; min-width: 0; background: #11161a; color: #e9ede7; border: 1px solid #2d3a41; padding: 0 7px; font: 12px system-ui, sans-serif; outline: none; }
+#tutor-input:focus { border-color: #8febae; }
+#tutor-form button { width: 50px; background: #2c4a3a; color: #e9ede7; border: 1px solid #8febae; font: 12px system-ui, sans-serif; cursor: pointer; }
+#camera.tutor:not(.in-library) { top: 430px; height: 98px; }

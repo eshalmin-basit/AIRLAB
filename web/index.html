@@ -29,6 +29,13 @@
     <section class="panel right">
       <h3>PART INSPECTOR</h3>
       <div id="inspector"></div>
+      <!-- AI tutor: talks only to Ollama on this computer (http://127.0.0.1:11434). -->
+      <div id="tutor" hidden>
+        <div class="tutor-model"><i id="tutor-dot"></i><select id="tutor-select" title="Ollama model on this computer" disabled><option>Ollama not connected</option></select></div>
+        <p id="tutor-about"></p>
+        <div id="tutor-log"></div>
+        <form id="tutor-form" autocomplete="off"><input id="tutor-input" maxlength="300" placeholder="Type a question..."><button type="submit">Send</button></form>
+      </div>
     </section>
 
     <div id="model-name" class="model-name"></div><div id="subtitle" class="subtitle"></div>

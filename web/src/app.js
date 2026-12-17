@@ -1,6 +1,7 @@
 // The AirLab workspace: buttons, part labels, notes, and gestures -> actions.
 // Ported from airlab_app.py. Everything is laid out on a 1280 x 720 stage.
 import { W, H } from './scene.js';
+import { TutorPanel } from './tutor.js';
 import { OneEuro, GesturePointer, DwellSelection, SmoothZoom, stickyHit, smoothInk } from './tracking.js';
 
 const MINT = '#8febae', GOLD = '#f6ca6c', TEXT = '#e9ede7', MUTED = '#96a29e', PANEL = '#1a2126', EDGE = '#2d3a41', BG = '#11161a';
@@ -23,6 +24,7 @@ export class AirLab {
     this.showLabels = true; this.handsOn = false; this.handsLoading = false; this.inputStatus = 'Mouse: drag to rotate, scroll to zoom';
     this.anchors = new Map(); this.undo = [];
     this.notes = this.loadNotes();
+    this.tutorOpen = false; this.tutor = new TutorPanel(this);
     this.buttons = []; this.rebuildButtons();
   }
 
@@ -56,6 +58,10 @@ export class AirLab {
     b.push({ id: 'challenge', box: [1026, 530, 214, 39], label: this.challenge ? 'Exit challenge' : 'Try a challenge' });
     b.push({ id: 'zoom', box: [565, 25, 210, 42], label: 'Finger zoom' });
     b.push({ id: 'labels', box: [1010, 83, 230, 40], label: this.showLabels ? 'Labels: on' : 'Labels: off' });
+    // Right panel tabs: the part inspector, or the AI tutor (local Ollama).
+    b.push({ id: 'tab:inspector', box: [1021, 161, 110, 28], label: 'Part inspector', cls: 'tab' },
+      { id: 'tab:tutor', box: [1136, 161, 110, 28], label: 'AI tutor', cls: 'tab' });
+    if (this.tutorOpen) b.push(...this.tutor.buttons());
     return b;
   }
 
@@ -76,6 +82,11 @@ export class AirLab {
       else this.message = 'Pinch and move to rotate. With the mouse, drag.';
     } else if (id === 'labels') { this.showLabels = !this.showLabels; this.message = this.showLabels ? 'Part labels shown.' : 'Part labels hidden.'; }
     else if (id === 'hands') { this.dom.onHands?.(); return; }
+    else if (id.startsWith('tab:')) {
+      this.tutorOpen = id === 'tab:tutor'; this.tutor.show(this.tutorOpen);
+      this.dom.inspector.hidden = this.tutorOpen; this.dom.camera?.classList.toggle('tutor', this.tutorOpen);
+      this.message = this.tutorOpen ? 'AI tutor: select a part, then hold Explain, Simpler or Quiz me.' : 'Point at a part to inspect it.';
+    } else if (id.startsWith('tutor:')) { this.tutor.run(id.slice(6)); return; }
     else if (id === 'cut') s.open = !s.open;
     else if (id === 'explode') { s.targetExplode = s.targetExplode > 0.5 ? 0 : 1; if (s.targetExplode) s.open = true; }
     else if (id === 'reset') { s.resetPose(); this.message = 'View reset. Your notes are kept.'; }
@@ -383,7 +394,8 @@ export class AirLab {
     // Buttons: active state, hover and the hold-progress bar.
     for (const b of this.buttons) {
       const active = b.id === `model:${s.index}` || b.id === `part:${s.selected}` || b.id === this.mode.toLowerCase()
-        || (b.id === 'cut' && s.open) || (b.id === 'explode' && s.targetExplode > 0.5) || (b.id === 'labels' && this.showLabels);
+        || (b.id === 'cut' && s.open) || (b.id === 'explode' && s.targetExplode > 0.5) || (b.id === 'labels' && this.showLabels)
+        || (b.id === 'tab:tutor' && this.tutorOpen) || (b.id === 'tab:inspector' && !this.tutorOpen);
       b.el.classList.toggle('active', active); b.el.classList.toggle('hover', b.id === this.hover);
       b.bar.style.width = b.id === this.hover && this.handsOn ? `${this.hoverProgress * 100}%` : '0';
       if (s.model.imported && (b.id === 'cut' || (b.id === 'explode' && s.model.parts.length === 1))) {
@@ -395,7 +407,7 @@ export class AirLab {
     d.modelName.textContent = s.model.name.toUpperCase(); d.subtitle.textContent = s.model.subtitle;
     const part = s.selected && s.part(s.selected);
     const key = `${s.model.id}|${s.selected}|${this.annotations.length}`;
-    this.drawLegend();
+    this.drawLegend(); if (this.tutorOpen) this.tutor.update();
     if (key === this.inspectorKey) { d.message.textContent = this.message; d.status.textContent = this.inputStatus; this.drawChallenge(); return; }
     this.inspectorKey = key; d.inspector.innerHTML = '';
     if (part) {

@@ -125,6 +125,7 @@ The `web/` folder is AirLab in the browser, hosted on Vercel at [airlab-iota.ver
 | `web/src/tracking.js` | Camera, MediaPipe, reach box, OneEuro filter, pointer and dwell selection |
 | `web/src/app.js` | Buttons, part labels, notes and gesture handling in the workspace |
 | `web/src/library.js` | Catalogue, online search, downloads (cached in the browser) and glTF import |
+| `web/src/tutor.js` | The AI tutor tab: finds Ollama on your computer, lists your models and chats about the selected part |
 | `web/src/labels.js` | Turns the creator's mesh names into real science labels, using `web/part_labels.json` |
 | `web/src/libraryui.js` | The library screen and its gestures, ported from `airlab_library_ui.py` |
 | `web/api/download.js` | Server function that swaps a Sketchfab model id for a short-lived download link |
@@ -174,6 +175,14 @@ AIRLAB/
 ├── THIRD_PARTY_MODELS.md  credits and licences for third-party models
 └── TEST_REPORT.md         what the tests cover
 ```
+
+**AI tutor (web).** In the right-hand panel, choose **AI tutor**. It talks to [Ollama](https://ollama.com) running on your own computer through Ollama's official API (`http://127.0.0.1:11434`), so questions never go to a server. It lists the models you have installed (`/api/tags`); pick one, select a part of the model, then hold **Explain**, **Simpler** or **Quiz me**, or type a question. The tutor is given the part's checked AirLab label and description, so it knows what it is explaining. To set it up:
+
+1. Install Ollama and get a small model: `ollama pull llama3.2`
+2. If you use the hosted site (not `localhost`), allow it, then fully quit Ollama and open it again:
+   - Windows (PowerShell): `setx OLLAMA_ORIGINS "https://airlab-iota.vercel.app"`
+   - Mac: `launchctl setenv OLLAMA_ORIGINS "https://airlab-iota.vercel.app"`
+3. If the browser asks to allow access to devices on your local network, choose Allow. Chrome, Edge and Firefox are the safest choice; Safari may refuse to let a website reach `localhost`.
 
 **Part labels for downloaded models.** Model creators name their pieces things like `hartZBrush_defualt_group_Heart_Tex_0` or `Sphere.005`. AirLab matches those names, and the material and group names around them, against a science glossary (in English, Spanish, Turkish and Russian), so the label reads "Human heart" or "Mitochondrion" with a short explanation. A model that is one solid piece gets one label for the whole model. A piece that can't be identified is listed as "Unnamed piece" instead of being given a guess, and it gets no floating label. To add or fix a label, edit `tools/build_part_labels.py` and run `python tools/build_part_labels.py`.
 

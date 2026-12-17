@@ -45,14 +45,14 @@ addEventListener('resize', fit); fit();
 // ---- mouse and keyboard ----
 const stagePoint = e => { const r = stage.getBoundingClientRect(); return [(e.clientX - r.left) / scale, (e.clientY - r.top) / scale]; };
 stage.addEventListener('pointerdown', e => {
-  if (e.target.tagName === 'INPUT') return;
+  if (/^(INPUT|SELECT|BUTTON|OPTION)$/.test(e.target.tagName) || e.target.closest?.('#tutor-log')) return;
   stage.setPointerCapture(e.pointerId); app.mouse('down', ...stagePoint(e));
 });
 stage.addEventListener('pointermove', e => app.mouse('move', ...stagePoint(e)));
 stage.addEventListener('pointerup', e => app.mouse('up', ...stagePoint(e)));
-stage.addEventListener('wheel', e => { e.preventDefault(); app.mouse('wheel', ...stagePoint(e), e.deltaY); }, { passive: false });
+stage.addEventListener('wheel', e => { if (e.target.closest?.('#tutor')) return; e.preventDefault(); app.mouse('wheel', ...stagePoint(e), e.deltaY); }, { passive: false });
 addEventListener('keydown', e => {
-  if (e.target.tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === '/') e.preventDefault();
   app.key(e.key.toLowerCase());
 });
