@@ -67,8 +67,8 @@ export class LibraryAirLab extends AirLab {
     const busy = !!this.job;
     const b = [
       { id: 'lib:close', box: [1090, 25, 163, 42], label: 'Return to model' },
-      { id: 'lib:hands', box: [565, 25, 220, 42], label: this.handsLoading ? 'Starting camera…' : this.handsOn ? 'Hands: on' : 'Use hands' },
-      { id: 'lib:ready', box: [800, 25, 270, 42], label: this.readyOnly ? 'Show all models' : 'Show saved in browser' },
+      { id: 'lib:download_all', box: [565, 25, 220, 42], label: this.bulk ? 'Stop downloads' : 'Download all' },
+      { id: 'lib:ready', box: [800, 25, 270, 42], label: this.readyOnly ? 'Show all models' : 'Show ready offline' },
       { id: 'lib:search', box: [264, 153, 448, 42], label: 'Search: ' + this.query.slice(0, 38) },
       { id: 'lib:fetch', box: [726, 153, 134, 42], label: busy && this.job.kind !== 'load' ? 'Searching…' : 'Search online' },
       { id: 'lib:provider', box: [872, 153, 157, 42], label: this.provider },
@@ -88,14 +88,15 @@ export class LibraryAirLab extends AirLab {
     const thumb = el('div', null, 'thumb');
     if (e.thumbnail) { const img = new Image(); img.referrerPolicy = 'no-referrer'; img.loading = 'lazy'; img.alt = ''; img.src = e.thumbnail; img.onerror = () => img.remove(); thumb.append(img); }
     thumb.append(el('em', '3D'));
-    const badge = e.download === 'builtin' ? 'BUILT-IN / FULL TEACHING MODEL' : this.catalogue.isCached(e) ? 'SAVED IN THIS BROWSER / 3D' : e.download === 'account' ? 'SKETCHFAB DOWNLOAD' : 'ONLINE DOWNLOAD';
-    node.append(thumb, el('strong', e.name.slice(0, 70)), el('small', `${e.provider} / ${e.author || ''}`.slice(0, 80)),
-      el('u', badge + (e.animated ? ' / SHOWN STILL' : '') + '  |  ' + (e.license || '').slice(0, 42)));
+    const badge = this.catalogue.isCached(e) ? 'READY OFFLINE / 3D' : e.download === 'account' ? 'ACCOUNT FOR DOWNLOAD' : 'ONLINE DOWNLOAD';
+    node.append(thumb, el('strong', e.name.slice(0, 55)), el('small', `${e.provider} / ${e.author || ''}`.slice(0, 73)),
+      el('u', badge + (e.animated ? ' / STATIC' : '') + '  |  ' + (e.license || '').slice(0, 42)));
   }
 
   renderLibrary() {
     const d = this.dom; if (!d.library) return;
     d.library.hidden = !this.libraryOpen;
+    d.camera?.classList.toggle('in-library', !!this.libraryOpen);
     if (!this.libraryOpen) return;
     this.libButtons = this.libraryButtons();
     this.renderButtons(d.libButtons, this.libButtons);
@@ -191,8 +192,36 @@ export class LibraryAirLab extends AirLab {
     this.message = message; this.rebuildButtons(); this.renderLibrary();
   }
 
+  // Download every catalogue model into this browser, checking each one opens (like --download-all).
+  async downloadAll() {
+    if (this.bulk) { this.bulk.stop = true; this.libraryMessage = 'Stopping after the current model…'; this.renderLibrary(); return; }
+    if (this.job) { this.libraryMessage = 'Wait for the current request before Download all.'; this.renderLibrary(); return; }
+    const entries = this.catalogue.allEntries().filter(e => e.download !== 'builtin');
+    const bulk = this.bulk = { stop: false, processed: 0, ready: 0, failed: 0, total: entries.length };
+    this.renderLibrary();
+    for (const e of entries) {
+      if (bulk.stop) break;
+      const fresh = !this.catalogue.isCached(e);
+      bulk.current = e.name; this.showBulk();
+      try { const m = await loadModel(await this.catalogue.obtain(e), e); disposeModel(m); bulk.ready++; }
+      catch { bulk.failed++; }
+      bulk.processed++; this.showBulk();
+      if (fresh) await new Promise(r => setTimeout(r, 500));
+    }
+    this.bulk = null;
+    const state = bulk.stop ? 'Stopped' : bulk.failed ? 'Some models need attention' : 'All models ready';
+    this.libraryMessage = `${state}: ${bulk.ready + 4}/${bulk.total + 4} ready, ${bulk.failed} failed. Models are saved in this browser.`;
+    if (this.readyOnly) this.chooseGroup(this.category, this.group); else this.renderLibrary();
+  }
+
+  showBulk() {
+    const b = this.bulk;
+    this.libraryMessage = `Downloading: ${b.processed}/${b.total} checked | ${b.ready} ready | ${b.failed} failed | ${(b.current || '').slice(0, 60)}`;
+    this.dom.libMessage.textContent = this.libraryMessage;
+  }
+
   libraryAction(id) {
-    if (id === 'lib:hands') { this.dom.onHands?.(); return; }
+    if (id === 'lib:download_all') { this.downloadAll(); return; }
     if (id === 'lib:ready') { this.readyOnly = !this.readyOnly; this.chooseGroup(this.category, this.group); return; }
     if (id.startsWith('cat:')) { const c = id.slice(4); this.chooseGroup(c, CATEGORIES.find(x => x[0] === c)[2][0][0]); return; }
     if (id.startsWith('group:')) { this.chooseGroup(this.category, id.slice(6)); return; }
@@ -300,7 +329,7 @@ export class LibraryAirLab extends AirLab {
     if (this.libraryOpen) {
       this.drawCursor(cursorCtx, true);
       for (const b of this.libButtons || []) {
-        const active = b.id === 'cat:' + this.category || b.id === 'group:' + this.group || b.id === 'entry:' + this.chosen || (b.id === 'lib:hands' && this.handsOn);
+        const active = b.id === 'cat:' + this.category || b.id === 'group:' + this.group || b.id === 'entry:' + this.chosen;
         b.el.classList.toggle('active', active); b.el.classList.toggle('hover', b.id === this.hover);
         b.bar.style.width = b.id === this.hover && this.handsOn ? `${this.hoverProgress * 100}%` : '0';
       }

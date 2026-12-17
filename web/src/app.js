@@ -55,7 +55,6 @@ export class AirLab {
       .forEach(([id, label], i) => b.push({ id, box: [25 + i * 155, 613, 144, 42], label }));
     b.push({ id: 'challenge', box: [1026, 530, 214, 39], label: this.challenge ? 'Exit challenge' : 'Try a challenge' });
     b.push({ id: 'zoom', box: [565, 25, 210, 42], label: 'Finger zoom' });
-    b.push({ id: 'hands', box: [790, 25, 210, 42], label: this.handsLoading ? 'Starting camera…' : this.handsOn ? 'Hands: on' : 'Use hands' });
     b.push({ id: 'labels', box: [1010, 83, 230, 40], label: this.showLabels ? 'Labels: on' : 'Labels: off' });
     return b;
   }
@@ -309,7 +308,7 @@ export class AirLab {
     const left = items.filter(i => i.x < middle), right = items.filter(i => i.x >= middle);
     while (left.length > capacity) right.unshift(left.pop());
     while (right.length > capacity) left.push(right.shift());
-    ctx.font = '12px system-ui, sans-serif'; ctx.textBaseline = 'alphabetic';
+    ctx.font = '12px "Didact Gothic", system-ui, sans-serif'; ctx.textBaseline = 'alphabetic';
     for (const [side, group] of [['left', left], ['right', right]]) {
       group.sort((a, b) => a.y - b.y);
       const slots = group.map(i => clamp(i.y, top, bottom));
@@ -345,7 +344,7 @@ export class AirLab {
       } else if (note.kind === 'label') {
         const { x, y } = pts[0], tx = clamp(x + 38, 265, 815), ty = clamp(y - 38, 165, 570), name = s.part(note.part).name;
         ctx.strokeStyle = MINT; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(tx, ty); ctx.stroke();
-        ctx.font = '14px system-ui, sans-serif'; const w = ctx.measureText(name).width + 20;
+        ctx.font = '14px "Didact Gothic", system-ui, sans-serif'; const w = ctx.measureText(name).width + 20;
         ctx.fillStyle = PANEL; ctx.fillRect(tx - 5, ty - 20, w, 29); ctx.fillStyle = MINT; ctx.fillText(name, tx + 3, ty);
       }
     }
@@ -378,7 +377,7 @@ export class AirLab {
     // Buttons: active state, hover and the hold-progress bar.
     for (const b of this.buttons) {
       const active = b.id === `model:${s.index}` || b.id === `part:${s.selected}` || b.id === this.mode.toLowerCase()
-        || (b.id === 'cut' && s.open) || (b.id === 'explode' && s.targetExplode > 0.5) || (b.id === 'labels' && this.showLabels) || (b.id === 'hands' && this.handsOn);
+        || (b.id === 'cut' && s.open) || (b.id === 'explode' && s.targetExplode > 0.5) || (b.id === 'labels' && this.showLabels);
       b.el.classList.toggle('active', active); b.el.classList.toggle('hover', b.id === this.hover);
       b.bar.style.width = b.id === this.hover && this.handsOn ? `${this.hoverProgress * 100}%` : '0';
       if (s.model.imported && (b.id === 'cut' || (b.id === 'explode' && s.model.parts.length === 1))) {
@@ -390,16 +389,31 @@ export class AirLab {
     d.modelName.textContent = s.model.name.toUpperCase(); d.subtitle.textContent = s.model.subtitle;
     const part = s.selected && s.part(s.selected);
     const key = `${s.model.id}|${s.selected}|${this.annotations.length}`;
+    this.drawLegend();
     if (key === this.inspectorKey) { d.message.textContent = this.message; d.status.textContent = this.inputStatus; this.drawChallenge(); return; }
     this.inspectorKey = key; d.inspector.innerHTML = '';
     if (part) {
       const count = this.annotations.filter(n => n.part === part.id).length;
-      d.inspector.append(el('h2', part.name), el('p', part.description), el('p', `${count} attached note${count === 1 ? '' : 's'}`, 'mint'),
-        el('p', 'Choose Write, then draw in the central workspace. Notes follow this part.', 'muted'));
-    } else d.inspector.append(el('h2', 'Reach into the model.'), el('p', 'Point and hold on a visible structure, or select a name in the list.', 'muted'),
+      d.inspector.append(el('h2', part.name), el('p', part.description, 'text'), el('p', `${count} attached note${count === 1 ? '' : 's'}`, 'mint count'),
+        el('p', 'Choose Write, then draw in the central workspace. Notes follow this part.', 'muted hint'));
+    } else d.inspector.append(el('h2', 'Reach into the model.'), el('p', 'Point and hold on a visible structure, or select a name in the list.', 'muted gap'),
       el('p', s.model.imported ? 'Mesh parts depend on the source. Missing internal anatomy cannot be revealed.' : 'Cutaway reveals the inside. Separate spreads the parts apart.', 'muted'));
     d.message.textContent = this.message; d.status.textContent = this.inputStatus;
     this.drawChallenge();
+  }
+
+  drawLegend() {
+    const write = this.mode === 'Write', key = write ? 'write' : 'explore';
+    if (this.legendKey === key) return;
+    this.legendKey = key;
+    const items = write
+      ? [['point', 28], ['Write', 56], ['palm', 145], ['Lift / move', 174], ['point', 310], ['Next word / same part', 338]]
+      : [['pinch', 28], ['Rotate', 56], ['pinch', 145], ['pinch', 166], ['Zoom', 194], ['point', 278], ['Inspect / write', 306], ['palm', 477], ['palm', 500], ['Separate', 530]];
+    this.dom.legend.replaceChildren(...items.map(([v, x]) => {
+      const icon = ['point', 'pinch', 'palm'].includes(v), node = icon ? new Image() : el('span', v);
+      if (icon) { node.src = `icons/${v}.png`; node.alt = ''; }
+      node.style.left = x + 'px'; return node;
+    }));
   }
 
   drawChallenge() {

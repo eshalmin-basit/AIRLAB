@@ -3,7 +3,7 @@ import { Scene, W, H } from './scene.js';
 import { buildModels } from './models.js';
 import { LibraryAirLab } from './libraryui.js';
 import { Catalogue } from './library.js';
-import { Hands, startHands, HAND_EDGES } from './tracking.js';
+import { Hands, startHands, HAND_EDGES, REACH_X, REACH_Y } from './tracking.js';
 
 const $ = id => document.getElementById(id);
 const stage = $('stage');
@@ -22,6 +22,7 @@ await catalogue.init();
 const app = new LibraryAirLab(scene, {
   buttons: $('buttons'), inspector: $('inspector'), challenge: $('challenge'), message: $('message'), status: $('status'),
   mode: $('mode'), modelName: $('model-name'), subtitle: $('subtitle'), onHands: () => toggleHands(),
+  legend: $('legend'), camera: $('camera'),
   wsTitle: $('ws-title'), disclaimer: $('disclaimer'), attribution: $('attribution'),
   library: $('library'), libButtons: $('lib-buttons'), libDetail: $('lib-detail'), libCount: $('lib-count'), libMessage: $('lib-message'), libSearch: $('lib-search'),
 }, catalogue);
@@ -57,39 +58,66 @@ addEventListener('keydown', e => {
 });
 addEventListener('pagehide', () => app.finishStroke());
 
-// ---- hands ----
-const video = $('video'), reader = new Hands();
-let recognizer = null, stream = null, lastVideoTime = -1, nextDetection = 0, lastInference = 0, lastResult = null;
+// ---- hands and the camera window ----
+const video = $('video'), reader = new Hands(), camera = $('camera'), camMsg = $('camera-msg'), camStatus = $('cam-status');
+let recognizer = null, stream = null, lastVideoTime = -1, nextDetection = 0, lastInference = 0, lastResult = null, lastHands = [];
+camera.addEventListener('pointerdown', e => { e.stopPropagation(); toggleHands(); });
+
+function cameraMessage(text) { camMsg.textContent = text; }
 
 async function toggleHands() {
   if (app.handsLoading) return;
   if (app.handsOn) {
     stream?.getTracks().forEach(t => t.stop()); recognizer?.close(); recognizer = stream = null;
     app.handsOn = false; app.cursor = null; app.update([], performance.now() / 1000);
-    app.inputStatus = 'Mouse: drag to rotate, scroll to zoom'; $('camera').classList.remove('live');
-    skeleton.clearRect(0, 0, 221, 124); app.message = 'Camera off. Mouse control only.'; app.rebuildButtons(); app.renderLibrary(); return;
+    app.inputStatus = 'Mouse mode / drag + scroll'; camera.classList.remove('live');
+    drawSkeleton(null); cameraMessage('Camera off. Click here to use your hands again.');
+    app.message = 'Camera off. Mouse control only.'; app.rebuildButtons(); app.renderLibrary(); return;
   }
-  app.handsLoading = true; app.message = 'Starting the camera and loading hand tracking (about 8 MB the first time)…'; app.rebuildButtons(); app.renderLibrary();
+  app.handsLoading = true; cameraMessage('Starting the camera and loading hand tracking (about 8 MB the first time)…');
+  camera.querySelector('.cam-btn').textContent = 'Starting…';
   try {
     ({ recognizer, stream } = await startHands(video));
-    app.handsOn = true; $('camera').classList.add('live');
+    app.handsOn = true; camera.classList.add('live'); app.inputStatus = 'Waiting for hands';
     app.message = 'Hands on. Point and hold to choose; pinch and move to rotate.';
+    app.libraryMessage = 'Hands on. Point at a subject or model and hold to choose. Pinch and drag the list to scroll.'; app.renderLibrary();
   } catch (e) {
     stream?.getTracks().forEach(t => t.stop()); stream = null;
-    app.message = e.message || 'Hand tracking could not start.'; toast(app.message);
-  } finally { app.handsLoading = false; app.rebuildButtons(); app.renderLibrary(); }
+    cameraMessage(e.message || 'Hand tracking could not start.'); toast(e.message || 'Hand tracking could not start.');
+  } finally { app.handsLoading = false; camera.querySelector('.cam-btn').textContent = 'Allow camera'; }
 }
 
-function drawSkeleton(result) {
-  skeleton.clearRect(0, 0, 221, 124);
-  for (const hand of result?.landmarks || []) {
+// What the camera window says it sees, in the same words as the gesture guide.
+function gestureName(hands) {
+  if (!hands.length) return 'No hand in view';
+  const pinches = hands.filter(h => h.pinch).length;
+  if (pinches >= 2) return '🤏🤏 Two pinches';
+  if (hands.filter(h => h.gesture === 'Open_Palm').length >= 2) return '🖐🖐 Two open hands';
+  const h = hands.find(v => v.key === app.pointer.owner) || hands[0];
+  if (h.pinch) return '🤏 Pinch';
+  if (h.pointing) return '☝ Pointing';
+  if (h.gesture === 'Open_Palm') return '🖐 Open hand';
+  return '✋ Hand seen';
+}
+
+function drawSkeleton(result, hands = []) {
+  const w = skeleton.canvas.width, ht = skeleton.canvas.height;
+  skeleton.clearRect(0, 0, w, ht);
+  if (!result) return;
+  // The reach box: this part of the picture covers the whole AirLab screen.
+  skeleton.setLineDash([5, 5]); skeleton.strokeStyle = 'rgba(233,237,231,.45)'; skeleton.lineWidth = 1.5;
+  skeleton.strokeRect(REACH_X[0] * w, REACH_Y[0] * ht, (REACH_X[1] - REACH_X[0]) * w, (REACH_Y[1] - REACH_Y[0]) * ht);
+  skeleton.setLineDash([]);
+  (result.landmarks || []).forEach((hand, i) => {
+    const h = hands[i], color = h?.pinch ? '#f6ca6c' : h?.pointing ? '#8febae' : '#e9ede7';
     // The preview is mirrored, so mirror the points too.
-    const pts = hand.map(p => [(1 - p.x) * 221, p.y * 124]);
-    skeleton.strokeStyle = '#8febae'; skeleton.lineWidth = 1; skeleton.beginPath();
+    const pts = hand.map(p => [(1 - p.x) * w, p.y * ht]);
+    skeleton.strokeStyle = color; skeleton.lineWidth = 2.5; skeleton.beginPath();
     for (const [a, b] of HAND_EDGES) { skeleton.moveTo(...pts[a]); skeleton.lineTo(...pts[b]); }
-    skeleton.stroke(); skeleton.fillStyle = '#f6ca6c';
-    for (const p of pts) { skeleton.beginPath(); skeleton.arc(p[0], p[1], 1.6, 0, 7); skeleton.fill(); }
-  }
+    skeleton.stroke(); skeleton.fillStyle = color;
+    for (const p of pts) { skeleton.beginPath(); skeleton.arc(p[0], p[1], 3, 0, 7); skeleton.fill(); }
+    skeleton.beginPath(); skeleton.arc(...pts[8], 7, 0, 7); skeleton.lineWidth = 2; skeleton.stroke();
+  });
 }
 
 // ---- frame loop ----
@@ -101,22 +129,28 @@ function loop(t) {
       lastVideoTime = video.currentTime;
       try {
         lastResult = recognizer.recognizeForVideo(video, t);
-        app.update(reader.read(lastResult, app.strokeOwner), now); lastInference = now;
-        drawSkeleton(lastResult);
+        lastHands = reader.read(lastResult, app.strokeOwner);
+        app.update(lastHands, now); lastInference = now;
+        drawSkeleton(lastResult, lastHands);
       } catch (e) { console.warn('Hand tracking frame skipped:', e); }
       nextDetection = now + 1 / 30;
     }
     // Stale hands can never keep a gesture active.
-    if (now - lastInference > 0.35) { app.update([], now); drawSkeleton(null); }
+    if (now - lastInference > 0.35) { app.update([], now); lastHands = []; drawSkeleton({ landmarks: [] }); }
+    camStatus.textContent = `${gestureName(lastHands)}  ·  ${app.inputStatus}`;
   }
   app.frame(dt, now, overlay, cursorCtx);
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
 
-// Like the desktop app, AirLab starts with hand control. The browser asks for the camera first;
-// if it is refused, the mouse still works and "Use hands" tries again.
+// Like the desktop app, AirLab starts with hand control: the browser asks for the camera
+// straight away. If it is refused, the mouse still works and the camera window explains how to allow it.
+navigator.permissions?.query({ name: 'camera' }).then(p => {
+  if (p.state === 'denied') cameraMessage('The camera is blocked for this site. Click the camera icon in the address bar, choose Allow, then click here.');
+  p.onchange = () => { if (p.state === 'granted' && !app.handsOn) toggleHands(); };
+}).catch(() => {});
 toggleHands();
 
 // Expose for debugging in the console.
-window.__airlab = { app, scene };
+window.__airlab = { app, scene, drawSkeleton };

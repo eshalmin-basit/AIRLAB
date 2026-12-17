@@ -116,7 +116,7 @@ Use `--ai-model <name>` to choose another installed model, or `--no-ai` to turn 
 
 ## The web version
 
-The `web/` folder is AirLab in the browser, hosted on Vercel at [airlab-iota.vercel.app](https://airlab-iota.vercel.app). It opens on the same model library as the desktop app (all 119 catalogue entries, plus online search of Sketchfab and the Smithsonian) and starts hand control straight away; the browser asks for the camera first. Hand tracking runs on your device and no video is uploaded. Downloaded models and notes are saved in the browser.
+The `web/` folder is AirLab in the browser, hosted on Vercel at [airlab-iota.vercel.app](https://airlab-iota.vercel.app). It opens on the same model library as the desktop app (all 119 catalogue entries, plus online search of Sketchfab and the Smithsonian) and asks for the camera as soon as it opens. A small camera window shows you, your hand skeleton, the reach box and the gesture AirLab is reading, so you can see exactly how your hands drive it. Hand tracking runs on your device and no video is uploaded. Downloaded models and notes are saved in the browser.
 
 | File | What it does |
 | --- | --- |

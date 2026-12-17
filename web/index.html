@@ -21,15 +21,14 @@
 
     <header>
       <h1>AIRLAB</h1><span class="tag">SCIENCE, WITH YOUR HANDS</span>
-      <span id="mode" class="corner">01 / EXPLORE</span><span class="corner second">REAL 3D / IN YOUR BROWSER</span>
-      <span id="ws-title"></span><span id="ws-hint">B: library  /  N: labels  /  A: auto rotate  /  wheel over structures: scroll</span>
+      <span id="mode" class="corner">01 / EXPLORE</span><span class="corner second">REAL 3D  /  LOCAL CAMERA</span>
+      <span id="ws-title"></span><span id="ws-hint">B: library  /  N: labels  /  wheel over structures: scroll</span>
     </header>
 
     <section class="panel left"><h3>STRUCTURES</h3></section>
     <section class="panel right">
       <h3>PART INSPECTOR</h3>
       <div id="inspector"></div>
-      <div id="camera"><video id="video" playsinline muted></video><canvas id="skeleton" width="221" height="124"></canvas><p id="camera-off">Choose <b>Use hands</b> to control AirLab with your webcam. The video stays on this device.</p></div>
     </section>
 
     <div id="model-name" class="model-name"></div><div id="subtitle" class="subtitle"></div>
@@ -40,7 +39,7 @@
 
     <footer>
       <p id="message"></p>
-      <p class="legend">🤏 Rotate &nbsp; 🤏🤏 Zoom &nbsp; ☝️ Inspect / write &nbsp; 🖐️🖐️ Separate &nbsp; · &nbsp; Mouse: drag, scroll, click &nbsp; · &nbsp; Keys: 1–4 W E X O L Z R N H</p>
+      <div id="legend"></div>
       <p id="status"></p>
     </footer>
 
@@ -52,8 +51,16 @@
       <input id="lib-search" type="search" maxlength="100" placeholder="Type a topic, then press Enter" hidden>
       <p id="lib-count"></p>
       <p id="lib-message"></p>
-      <p class="lib-hints">☝️ Point + hold: choose &nbsp; 🤏 Pinch + drag the list: scroll &nbsp; · &nbsp; Mouse: click, wheel &nbsp; · &nbsp; Keys: B library, / search, J/K scroll, Esc back</p>
+      <div class="lib-hints"><img src="icons/point.png" alt="" style="left:26px"><span style="left:54px">Point + hold: choose</span><img src="icons/pinch.png" alt="" style="left:259px"><span style="left:287px">Drag list: scroll</span><span class="muted" style="left:550px">Mouse wheel: scroll  /  B: library  /  /: search</span></div>
     </section>
+
+    <!-- Your camera, so you can see your hands driving AirLab. The video never leaves this device. -->
+    <div id="camera" title="Your camera. Click to turn it on or off.">
+      <video id="video" playsinline muted></video>
+      <canvas id="skeleton" width="458" height="258"></canvas>
+      <div id="camera-off"><b>Use your hands</b><p id="camera-msg">Allow the camera so AirLab can see your hand gestures. The video stays on this device.</p><span class="cam-btn">Allow camera</span></div>
+      <div class="cam-caption"><i></i><span id="cam-status">Camera off</span></div>
+    </div>
 
     <canvas id="cursor"></canvas>
   </div>
