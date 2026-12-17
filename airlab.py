@@ -64,7 +64,7 @@ def main(argv=None):
     except (OSError,ValueError,TypeError,KeyError) as exc:raise RuntimeError(f'Cannot load notes at {args.notes}: {exc}. Choose another --notes path or repair the file.') from exc
     local=args.preview or args.preview_only or args.mouse
     fps=24 if args.performance=='light' else 30
-    detect_rate=12 if args.performance=='light' else 20
+    detect_rate=20 if args.performance=='light' else 30
     with ExitStack() as resources:
         renderer=Renderer(.5 if args.performance=='light' and not args.render_preview else .75)
         resources.callback(renderer.close);app=LibraryAirLab(scene,renderer,args.notes,Catalogue(args.cache));resources.callback(app.close)

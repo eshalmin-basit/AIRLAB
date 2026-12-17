@@ -257,7 +257,7 @@ class AirLab:
         self.manip=None;self.input_status='Point and hold: inspect'
         if hand.pointing and 252<hand.tip[0]<997 and 145<hand.tip[1]<595:
             hit=self.scene.pick(self.cursor);target='surface:'+hit[0] if hit else None
-            fire=self.selection.update(target,True,False,now,hand.key,duration=.45)
+            fire=self.selection.update(target,True,False,now,hand.key,duration=.28)
             self.hover=target;self.hover_progress=self.selection.progress
             if hit and fire and self.scene.selected!=hit[0]:self.select(hit[0])
         else:self.selection.miss(now);self.hover=None;self.hover_progress=0.

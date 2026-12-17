@@ -173,6 +173,7 @@ This repeats 24–30 times a second. The mouse and your hands call the same acti
 - **Virtual camera unavailable:** check AirLab works with `--preview-only` first, then install or restart your virtual camera driver.
 - **OpenGL error at start:** update your graphics driver. AirLab needs OpenGL 3.3.
 - **Hands not recognised well:** use even lighting, keep your whole hand in view, and don't overlap your hands.
+- **Cursor can't reach an edge, or moves too fast:** the middle part of the camera picture is stretched to fill the screen. Change `REACH_X` and `REACH_Y` in `airlab_tracking.py`: a smaller range means less hand movement (faster cursor), and a larger one means more control.
 - **Model too big:** bring two pinches together, or press **R** to reset the view.
 - **Mirrored text in Discord:** your self-view is mirrored, but viewers see normal text. `--self-view mirrored` flips it for you, but then viewers see it reversed.
 

@@ -20,7 +20,7 @@ Two problems make raw rules feel bad:
 1. **Flicker.** If the pinch distance wobbles around the limit, the pinch turns on, off, on, off. The fix is **hysteresis**: one limit to *start* pinching (tight: 0.30) and a looser one to *stop* (0.47). Your fingers must clearly open before the pinch ends. A thermostat works the same way.
 2. **Shaky cursor.** Landmarks jitter by a few pixels even when your hand is still. Averaging smooths the jitter but makes the cursor lag. The **One Euro filter** solves both: it smooths a lot when you move slowly (steady for aiming) and very little when you move fast (no lag).
 
-Finally, **point and hold** presses a button: a ring fills around the cursor over about half a second. A button fires **once**, then waits until you move away, so holding still doesn't keep pressing it.
+Finally, **point and hold** presses a button: a ring fills around the cursor in about a third of a second. A button fires **once**, then waits until you move away, so holding still doesn't keep pressing it.
 
 ### Try it without a computer
 
@@ -78,7 +78,7 @@ Answer these in writing, using the finished app's code.
 2. In `is_pointing`, starting a stroke needs `others == 0`, but while drawing (`pen_down`) it allows `others <= 1`. Why make it more forgiving once drawing has started?
 3. In `Hands.read`, `palm=max(_d(lm,5,17),_d(lm,0,9),20)`. Which two distances are these? Why include `20`?
 4. Find `pinched=ratio < (.47 if self.pinches.get(label,False) else .30)`. Explain how this creates hysteresis. A hand has ratio `0.40`. Is it pinching?
-5. In `OneEuro`, `alpha = 1/(1 + tau/dt)` with `tau = 1/(2π × cutoff)`. The cursor uses `cutoff = 2.2 + 0.018 × speed`. At 12 detections a second, `alpha` is about **0.54** when your hand is still, and about **0.91** when it moves at 1000 pixels a second. What does a bigger `alpha` mean for the cursor?
+5. In `OneEuro`, `alpha = 1/(1 + tau/dt)` with `tau = 1/(2π × cutoff)`. The cursor uses `cutoff = 3.0 + 0.03 × speed`. At 20 detections a second, `alpha` is about **0.49** when your hand is still, and about **0.91** when it moves at 1000 pixels a second. What does a bigger `alpha` mean for the cursor?
 6. In `GesturePointer.update`, when are the filters reset? Why is that needed?
 7. In `DwellSelection.update`, find `fire=self.latched!=target and (...)`. How does `latched` stop a held button from firing again and again?
 8. `sticky_hit` uses `margin=9`. What problem does this extra margin solve?
@@ -88,9 +88,9 @@ Answer these in writing, using the finished app's code.
 Change one thing at a time. **Predict** what will happen, write your prediction down, then test it. Change it back afterwards.
 
 1. Change the pinch limits to `.30` and `.30` (no hysteresis). Slowly close and open a pinch near the limit.
-2. In `GesturePointer`, change `OneEuro(2.2,.018)` to `OneEuro(0.3,0)`. Move quickly, then hold still.
+2. In `GesturePointer`, change `OneEuro(3.0,.03)` to `OneEuro(0.3,0)`. Move quickly, then hold still.
 3. Change it to `OneEuro(30,0)`. Hold your finger still and watch the cursor.
-4. In `DwellSelection.update`, change the default `duration=.55` to `2.0`, then `0.1`. Which feels best for students?
+4. In `DwellSelection.update`, change the default `duration=.32` to `2.0`, then `0.1`. Which feels best for students?
 
 ## 6. Checkpoint ✓
 
@@ -121,7 +121,7 @@ Change one thing at a time. **Predict** what will happen, write your prediction 
 2. While writing, fingers relax and drift, and one wobbly frame would lift the pen and break the letter in two. Being strict to start (so you don't draw by accident) and forgiving while drawing (so lines don't break) is hysteresis again.
 3. Index knuckle (5) to pinky knuckle (17) is the palm's **width**. Wrist (0) to middle knuckle (9) is its **length**. Using the larger handles a hand turned side-on. `20` pixels is a floor, so a tiny far-away hand never makes the code divide by almost zero.
 4. A hand that isn't pinching starts when the ratio drops below `0.30`. One that is pinching only stops when it rises above `0.47`. At `0.40`: if it was already pinching, it **stays pinching**; if it wasn't, it **doesn't start**. The gap between 0.30 and 0.47 is the "dead zone" that stops flicker.
-5. `alpha` is how much of the new measurement is trusted. At 0.54, each update moves the cursor about halfway to the new reading, so jitter is smoothed. At 0.91, the cursor jumps almost all the way, so there's almost no lag. The filter changes its own behaviour depending on speed.
+5. `alpha` is how much of the new measurement is trusted. At 0.49, each update moves the cursor about halfway to the new reading, so jitter is smoothed. At 0.91, the cursor jumps almost all the way, so there's almost no lag. The filter changes its own behaviour depending on speed.
 6. When a different hand takes over, when the hand hasn't been seen for over 0.25 s, or when it jumps more than 250 px. Otherwise the filter would smoothly "slide" the cursor across the screen from the old place, which looks and feels wrong.
 7. When a button fires, its key is stored in `latched`. It can't fire again while `latched == target`. Pointing at a different target (or nothing) clears it, so you have to move away and come back.
 8. A fingertip sitting on a button's edge wobbles in and out. Without the margin, the ring would keep restarting. With it, the button you're already on stays targeted until you move 9 px past its edge.
@@ -131,5 +131,5 @@ Change one thing at a time. **Predict** what will happen, write your prediction 
 1. The pinch flickers on and off when your fingers are nearly touching. Rotations stutter and buttons can fire by accident.
 2. The cursor is very smooth when still but lags far behind fast movements, like dragging it through honey.
 3. The cursor follows instantly but jitters even when your hand is still, making small buttons hard to hit.
-4. At 2 seconds it feels slow and tiring. At 0.1 seconds buttons fire as you pass over them by accident. About half a second is a balance, and testing with real students is the best way to choose.
+4. At 2 seconds it feels slow and tiring. At 0.1 seconds buttons fire as you pass over them by accident. About a third of a second is a balance (AirLab first used 0.55 s, and students found it too slow), and testing with real students is the best way to choose.
 </details>

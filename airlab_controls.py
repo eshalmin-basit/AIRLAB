@@ -1,17 +1,18 @@
 """Small, time-based filters for gesture pointing, dwell and zoom."""
 import math
 import numpy as np
-from airlab_tracking import OneEuro
+from airlab_tracking import OneEuro,W,H
 
 
 class GesturePointer:
     def __init__(self):
-        self.filters=[OneEuro(2.2,.018),OneEuro(2.2,.018)]
+        self.filters=[OneEuro(3.0,.03),OneEuro(3.0,.03)]
         self.owner=None;self.last_seen=-100.;self.point=None;self.pinched=False
 
     def update(self,hand,now):
         # Always use the index tip: changing to the pinch midpoint makes UI jump.
-        raw=np.asarray(hand.tip,float)
+        # Clamp to the screen: overshooting the edge still lands on edge buttons.
+        raw=np.clip(np.asarray(hand.tip,float),[0,0],[W-1,H-1])
         lock=(hand.pinch and not self.pinched and hand.key==self.owner and now-self.last_seen<.22
               and self.point is not None and np.linalg.norm(raw-self.point)<80)
         self.pinched=hand.pinch
@@ -43,7 +44,7 @@ class DwellSelection:
         self.paused=True
         if now-self.last_seen>.22:self.reset()
 
-    def update(self,target,pointing,pinch_rise,now,owner,duration=.55):
+    def update(self,target,pointing,pinch_rise,now,owner,duration=.32):
         if owner!=self.owner or now-self.last_seen>.22:self.reset()
         dt=0. if self.last_time is None or self.paused else max(0,min(now-self.last_time,.18))
         self.last_time=now;self.paused=False;self.owner=owner

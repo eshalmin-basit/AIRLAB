@@ -14,6 +14,17 @@ GESTURE_FX={k:k for k in ('Thumb_Up','Thumb_Down','Victory','ILoveYou','Open_Pal
 MODEL_PATH=Path(__file__).resolve().with_name('gesture_recognizer.task')
 MODEL_URL='https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task'
 _GESTURE_CACHE={}
+# Reach box: the part of the camera picture (as fractions) that maps to the whole screen.
+# Your fingertip reaches the screen edges well before your hand leaves the camera,
+# so the bottom toolbar is reachable without the wrist dropping out of view.
+REACH_X=(.10,.90)
+REACH_Y=(.06,.72)
+
+
+def screen_point(x,y):
+    """Camera fraction (0-1) -> screen pixels, through the reach box. Not clamped,
+    so movement keeps registering past the edges (rotation, zoom, scrolling)."""
+    return np.array([(x-REACH_X[0])/(REACH_X[1]-REACH_X[0])*W,(y-REACH_Y[0])/(REACH_Y[1]-REACH_Y[0])*H])
 def smooth_ink(points):
     """Bounded quadratic interpolation, preserving endpoints and avoiding overshoot."""
     p=np.asarray(points,np.float32)
@@ -157,7 +168,7 @@ class Hands:
             label=category.category_name if category else str(index)
             facing=palm_faces_camera(lm,label,getattr(category,'score',0.))
             if any(h.key==label for h in hands): label+=str(index)
-            point=lambda i:np.array([lm[i].x*W,lm[i].y*H])
+            point=lambda i:screen_point(lm[i].x,lm[i].y)
             palm=max(_d(lm,5,17),_d(lm,0,9),20)
             ratio=_d(lm,4,8)/palm
             pinched=ratio < (.47 if self.pinches.get(label,False) else .30)

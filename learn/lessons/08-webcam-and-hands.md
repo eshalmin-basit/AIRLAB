@@ -34,7 +34,7 @@ The model runs **on your own computer**. The video never leaves it and nothing i
 Two practical ideas matter here:
 
 - **Mirroring.** A webcam sees you the way someone facing you would. If you move your right hand, it moves left on screen. Flipping the picture makes it act like a mirror, which feels natural.
-- **Not too often.** Finding hands is the slowest part of the program. AirLab runs it about 12 times a second, not on every frame, and always on a small 640 × 360 copy of the picture.
+- **Not too often.** Finding hands is the slowest part of the program. AirLab runs it about 20 times a second, not on every frame, and always on a small 640 × 360 copy of the picture.
 
 ### Try it without a computer
 
@@ -60,7 +60,7 @@ Write your answers before you open the agent.
 
 - opening the webcam with OpenCV at 640 × 360, mirroring each frame
 - downloading the MediaPipe gesture recognizer model once, checking it's a valid file, and never using a half-downloaded copy
-- running the recognizer in VIDEO mode for up to 2 hands, about 12 times a second, with increasing timestamps
+- running the recognizer in VIDEO mode for up to 2 hands, about 20 times a second, with increasing timestamps
 - drawing the 21 points and the lines between them for each hand, on a small camera view
 - a clear error if the webcam can't be opened, and keeping `--mouse` mode working without a webcam
 - "Explain what the model gives back for each hand."
@@ -98,7 +98,7 @@ Answer these in writing, using the finished app's code.
 1. In `airlab.py`, the recognizer is created with `running_mode=vision.RunningMode.VIDEO` and `num_hands=2`. What would `num_hands=1` change for this app?
 2. The frame is mirrored with `cv2.flip(frame,1)` **before** it's given to the recognizer. Why does that matter for "left" and "right" and for where your cursor goes?
 3. Find `ts=max(last_ts+1,int(now*1000))`. What unit is `ts` in? Why must each timestamp be bigger than the last?
-4. `detect_rate` is 12 in light mode. How many milliseconds apart are hand detections? Which mode raises the rate, and why?
+4. `detect_rate` is 20 in light mode. How many milliseconds apart are hand detections? Which mode raises the rate, and why?
 5. Find `if now-last_inference>.35:app.update([],now)`. What problem does this prevent?
 6. In `ensure_model`, the file is downloaded to a `.download` file, checked with `valid()`, and only then moved into place. What does `valid()` check? What would go wrong without this?
 7. Landmarks give `x` and `y` between 0 and 1. In `Hands.read`, how are they turned into pixel positions?
@@ -108,7 +108,7 @@ Answer these in writing, using the finished app's code.
 Change one thing at a time. **Predict** what will happen, write your prediction down, then test it. Change it back afterwards.
 
 1. Remove the mirror (`cv2.flip`). Move your right hand to the right.
-2. Change `detect_rate` from `12` to `3`. Move your hand quickly.
+2. Change `detect_rate` from `20` to `3`. Move your hand quickly.
 3. Change `min_hand_detection_confidence` from `.5` to `.9`. Try in dim light.
 4. Test with: one hand, two hands, a hand side-on, a fist, a hand partly off-screen, and a hand in front of your face. Write down which ones track badly.
 
@@ -141,10 +141,10 @@ Change one thing at a time. **Predict** what will happen, write your prediction 
 1. Only one hand would be found. Two-hand gestures (two pinches to zoom, two open hands to separate) could never work.
 2. The landmarks then match what the student sees in the mirrored picture: moving your hand right moves the cursor right. Hand labels from the model also refer to the mirrored picture. Finding hands on the unmirrored frame would make the cursor go the opposite way.
 3. **Milliseconds.** In VIDEO mode, MediaPipe uses earlier frames to help track, so it requires timestamps that always increase. If two frames got the same timestamp (for example two frames in the same millisecond), it would raise an error. `max(last_ts+1, ...)` guarantees it goes up by at least 1.
-4. `1000 / 12 ≈ 83 ms`. In **Write** mode it runs at the full frame rate (24 a second) so handwriting is smooth. Smooth lines need more points.
+4. `1000 / 20 = 50 ms`. In **Write** mode it runs at the full frame rate (24 a second) so handwriting is smooth. Smooth lines need more points.
 5. If the hand model stops returning results for more than 0.35 s, the app is told "no hands". Otherwise an old pinch could stay "held" forever and keep rotating the model.
 6. That the file is a ZIP that contains both `hand_landmarker.task` and `hand_gesture_recognizer.task`, and that it isn't corrupt (`testzip()`). Without it, a broken download (for example, Wi-Fi dropping out) would be saved and the app would crash every time it started.
-7. `x × W` and `y × H`, with `W = 1280` and `H = 720`, so they match the app's 1280 × 720 picture.
+7. Through `screen_point`: the **reach box** (`REACH_X` = 0.10–0.90, `REACH_Y` = 0.06–0.72 of the camera picture) is stretched to fill the 1280 × 720 screen. So your fingertip reaches the bottom toolbar while it's only about two thirds of the way down the camera view, with your whole hand still in frame. (An earlier version used `x × W` and `y × H`, and students couldn't reach the bottom buttons without their hand leaving the camera.)
 
 **Section 5**
 

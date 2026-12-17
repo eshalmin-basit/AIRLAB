@@ -134,6 +134,24 @@ class Interactions(unittest.TestCase):
         p=self.scene.ink_point([620,400],part,.3);screen,_=self.scene.project([p],part)
         np.testing.assert_allclose(screen[0],[620,400],atol=1e-8)
 
+    def test_bottom_toolbar_is_reachable_and_holds_are_quick(self):
+        from airlab_tracking import screen_point
+        # The reach box maps to the whole screen; the bottom toolbar needs the fingertip
+        # only about two thirds of the way down the camera picture, not at its edge.
+        np.testing.assert_allclose(screen_point(.10,.06),[0,0]);np.testing.assert_allclose(screen_point(.90,.72),[1280,720])
+        self.assertGreater(screen_point(.5,.68)[1],634)
+        # Overshooting the bottom edge still targets the toolbar button below the cursor.
+        self.app.update([hand(400,900,pointing=True)],0.)
+        self.assertEqual(self.app.cursor[1],719)
+        # A steady point fires a toolbar button within 0.4 s at the 20 Hz detection rate.
+        from airlab_controls import GesturePointer
+        self.app.selection.reset();self.app.pointer=GesturePointer();t=0.;fired=None
+        while fired is None and t<1:
+            self.app.update([hand(400,634,pointing=True)],t)
+            if self.app.selection.latched:fired=t
+            t+=.05
+        self.assertIsNotNone(fired);self.assertLess(fired,.4)
+
     def test_every_part_of_every_model_gets_a_label(self):
         from airlab_app import BG
         drawn=[]
