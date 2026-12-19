@@ -3,7 +3,7 @@ import { Scene, W, H } from './scene.js';
 import { buildModels } from './models.js';
 import { LibraryAirLab } from './libraryui.js';
 import { Catalogue } from './library.js';
-import { Hands, startHands, HAND_EDGES, REACH_X, REACH_Y } from './tracking.js';
+import { Hands, startHands, HAND_EDGES, REACH_X, REACH_Y, handSettings, setHandSettings } from './tracking.js';
 
 const $ = id => document.getElementById(id);
 const stage = $('stage');
@@ -26,7 +26,6 @@ const app = new LibraryAirLab(scene, {
   wsTitle: $('ws-title'), disclaimer: $('disclaimer'), attribution: $('attribution'),
   library: $('library'), libButtons: $('lib-buttons'), libDetail: $('lib-detail'), libCount: $('lib-count'), libMessage: $('lib-message'), libSearch: $('lib-search'),
 }, catalogue);
-// Make the left panel's own title sit under the header text, like the Python layout.
 const overlay = $('overlay').getContext('2d'), cursorCtx = $('cursor').getContext('2d'), skeleton = $('skeleton').getContext('2d');
 
 // ---- fit the stage to the window ----
@@ -45,17 +44,18 @@ addEventListener('resize', fit); fit();
 // ---- mouse and keyboard ----
 const stagePoint = e => { const r = stage.getBoundingClientRect(); return [(e.clientX - r.left) / scale, (e.clientY - r.top) / scale]; };
 stage.addEventListener('pointerdown', e => {
-  if (/^(INPUT|SELECT|BUTTON|OPTION)$/.test(e.target.tagName) || e.target.closest?.('#tutor-log')) return;
+  if (/^(INPUT|SELECT|BUTTON|OPTION)$/.test(e.target.tagName) || e.target.closest?.('#tutor-log, #hand-settings')) return;
   stage.setPointerCapture(e.pointerId); app.mouse('down', ...stagePoint(e));
 });
 stage.addEventListener('pointermove', e => app.mouse('move', ...stagePoint(e)));
 stage.addEventListener('pointerup', e => app.mouse('up', ...stagePoint(e)));
-stage.addEventListener('wheel', e => { if (e.target.closest?.('#tutor')) return; e.preventDefault(); app.mouse('wheel', ...stagePoint(e), e.deltaY); }, { passive: false });
+stage.addEventListener('wheel', e => { if (e.target.closest?.('#tutor, #hand-settings')) return; e.preventDefault(); app.mouse('wheel', ...stagePoint(e), e.deltaY); }, { passive: false });
 addEventListener('keydown', e => {
   if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
   // Alt + Left / Right: back / forward between AirLab pages (the same as swiping).
   if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); app.key(e.key === 'ArrowLeft' ? 'back' : 'forward'); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === '[' || e.key === ']') { changeSensitivity(e.key === ']' ? 1 : -1); return; }
   if (e.key === '/') e.preventDefault();
   app.key(e.key.toLowerCase());
 });
@@ -64,7 +64,24 @@ addEventListener('pagehide', () => app.finishStroke());
 // ---- hands and the camera window ----
 const video = $('video'), reader = new Hands(), camera = $('camera'), camMsg = $('camera-msg'), camStatus = $('cam-status');
 let recognizer = null, stream = null, lastVideoTime = -1, nextDetection = 0, lastInference = 0, lastResult = null, lastHands = [];
-camera.addEventListener('pointerdown', e => { e.stopPropagation(); toggleHands(); });
+camera.addEventListener('pointerdown', e => { e.stopPropagation(); if (!e.target.closest('#cam-gear')) toggleHands(); });
+
+// ---- hand control settings ----
+const settings = $('hand-settings'), gear = $('cam-gear'), sens = $('sens'), smooth = $('smooth');
+function showSettings() { sens.value = $('sens-val').textContent = handSettings.sensitivity; smooth.value = $('smooth-val').textContent = handSettings.smoothing; }
+function placeSettings() { settings.style.left = camera.offsetLeft + camera.offsetWidth - 229 + 'px'; settings.style.top = Math.max(8, camera.offsetTop - settings.offsetHeight - 8) + 'px'; }
+gear.addEventListener('click', e => {
+  e.stopPropagation(); settings.hidden = !settings.hidden; gear.setAttribute('aria-expanded', String(!settings.hidden));
+  if (!settings.hidden) { showSettings(); placeSettings(); }
+});
+sens.addEventListener('input', () => { setHandSettings({ sensitivity: sens.value }); showSettings(); });
+smooth.addEventListener('input', () => { setHandSettings({ smoothing: smooth.value }); showSettings(); });
+$('hand-reset').addEventListener('click', () => { setHandSettings({ sensitivity: 5, smoothing: 5 }); showSettings(); });
+addEventListener('pointerdown', e => { if (!settings.hidden && !e.target.closest('#hand-settings, #cam-gear')) { settings.hidden = true; gear.setAttribute('aria-expanded', 'false'); } }, true);
+function changeSensitivity(step) {
+  setHandSettings({ sensitivity: handSettings.sensitivity + step }); showSettings();
+  toast(`Hand sensitivity ${handSettings.sensitivity} / 10`, 1500);
+}
 
 function cameraMessage(text) { camMsg.textContent = text; }
 
@@ -132,7 +149,7 @@ function loop(t) {
       lastVideoTime = video.currentTime;
       try {
         lastResult = recognizer.recognizeForVideo(video, t);
-        lastHands = reader.read(lastResult, app.strokeOwner);
+        lastHands = reader.read(lastResult, app.strokeOwner, true, now);
         app.update(lastHands, now); lastInference = now;
         drawSkeleton(lastResult, lastHands);
       } catch (e) { console.warn('Hand tracking frame skipped:', e); }

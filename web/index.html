@@ -67,7 +67,20 @@
       <canvas id="skeleton" width="458" height="258"></canvas>
       <div id="camera-off"><b>Use your hands</b><p id="camera-msg">Allow the camera so AirLab can see your hand gestures. The video stays on this device.</p><span class="cam-btn">Allow camera</span></div>
       <div class="cam-caption"><i></i><span id="cam-status">Camera off</span></div>
+      <button id="cam-gear" type="button" title="Hand control settings" aria-label="Hand control settings" aria-expanded="false">⚙</button>
     </div>
+
+    <!-- Hand control settings, opened from the gear on the camera window. Saved on this device. -->
+    <section id="hand-settings" hidden aria-label="Hand control settings">
+      <h4>Hand control</h4>
+      <label>Sensitivity <output id="sens-val"></output>
+        <input id="sens" type="range" min="1" max="10" step="1"></label>
+      <p>Higher: smaller hand moves cross the screen. Keys [ and ].</p>
+      <label>Smoothing <output id="smooth-val"></output>
+        <input id="smooth" type="range" min="1" max="10" step="1"></label>
+      <p>Higher: steadier cursor, slightly slower to follow.</p>
+      <button id="hand-reset" type="button">Reset</button>
+    </section>
 
     <canvas id="cursor"></canvas>
   </div>

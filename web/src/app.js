@@ -373,9 +373,13 @@ export class AirLab {
 
   drawCursor(ctx) {
     ctx.clearRect(0, 0, W, H);
-    if (!this.cursor) return;
-    const [x, y] = this.cursor;
-    if (!this.handsOn) return; // the normal mouse pointer is enough
+    if (!this.cursor || !this.handsOn) { this.cursorView = null; return; } // the normal mouse pointer is enough
+    // Tracking updates ~30 times a second; glide the drawn cursor between updates so it never steps.
+    const t = performance.now() / 1000, dt = Math.min(0.1, t - (this.cursorViewTime ?? t)); this.cursorViewTime = t;
+    const v = this.cursorView, k = 1 - Math.exp(-dt * 28);
+    this.cursorView = !v || Math.hypot(this.cursor[0] - v[0], this.cursor[1] - v[1]) > 300 ? [...this.cursor]
+      : [v[0] + (this.cursor[0] - v[0]) * k, v[1] + (this.cursor[1] - v[1]) * k];
+    const [x, y] = this.cursorView;
     ctx.strokeStyle = MINT; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.stroke();
     ctx.fillStyle = TEXT; ctx.beginPath(); ctx.arc(x, y, 2, 0, 7); ctx.fill();
     if (this.hover && this.hoverProgress > 0) {
